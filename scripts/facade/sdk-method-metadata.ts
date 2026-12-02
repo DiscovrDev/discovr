@@ -332,6 +332,97 @@ client.switchProfile(anotherProfileId)
 		},
 	},
 	{
+		id: "clearProfile",
+		authCategory: "profile-management",
+		signature: {
+			typescript: "clearProfile(): void",
+			kotlin: "suspend fun clearProfile()",
+			swift: "func clearProfile() async",
+		},
+		summary: "Leave the active profile without signing out",
+		description:
+			"Clears the currently selected profile and drops cached profile responses while keeping the account signed in. Your onAuthStateChanged handler fires with signedIn true and a null profileId — handy when a shared TV or mobile app returns to a 'Who's watching?' picker after hours in the background or when switching viewers before a new profile is chosen.",
+		params: [],
+		returns: {
+			type: "void",
+			description: "Nothing. The account stays signed in, ready for selectProfile().",
+		},
+		snippets: {
+			typescript: `// Return to "Who's watching?" without signing out
+client.clearProfile();`,
+			kotlin: `// Return to "Who's watching?" without signing out
+client.clearProfile()`,
+			swift: `// Return to "Who's watching?" without signing out
+await client.clearProfile()`,
+		},
+	},
+	{
+		id: "setRememberProfile",
+		authCategory: "profile-management",
+		signature: {
+			typescript: "setRememberProfile(enabled: boolean): void",
+			kotlin: "fun setRememberProfile(enabled: Boolean)",
+			swift: "func setRememberProfile(_ enabled: Bool) async",
+		},
+		summary: "Toggle whether the active profile is remembered between launches",
+		description:
+			"Updates the rememberProfile preference at runtime and saves the change immediately. Turn it on to keep the active profile across app launches (for example from a 'Skip profile picker' setting); turn it off to clear the stored profile right away while keeping the account signed in. Read the current setting with getRememberProfile() in TypeScript or rememberProfile in Kotlin and Swift.",
+		params: [
+			{
+				name: "enabled",
+				type: "boolean",
+				required: true,
+				description:
+					"true to resume the active profile on the next launch; false to ask who's watching again.",
+			},
+		],
+		returns: {
+			type: "void",
+			description: "Nothing. Stored profile state is updated immediately.",
+		},
+		snippets: {
+			typescript: `client.setRememberProfile(true);
+console.log(client.getRememberProfile()); // true`,
+			kotlin: `client.setRememberProfile(true)
+println(client.rememberProfile) // true`,
+			swift: `await client.setRememberProfile(true)
+print(await client.rememberProfile) // true`,
+		},
+	},
+	{
+		id: "refreshSession",
+		authCategory: "state-and-session",
+		signature: {
+			typescript: "refreshSession(): Promise<boolean>",
+			kotlin: "suspend fun refreshSession(): Boolean",
+			swift: "func refreshSession() async throws -> Bool",
+		},
+		summary: "Check an idle session when your app returns to the foreground",
+		description:
+			"Proactively renews the active profile's session if it expired while the app was idle or suspended in the background. When no profile is active or the session is still live, it returns false immediately without making a network request. When the session has expired, it renews it and returns true if recommendations turned over (also firing onRecommendationsChanged and clearing stale cached pages). It never forces a turnover early — recommendations still refresh only on their normal roughly-30-minute clock.",
+		params: [],
+		returns: {
+			type: "boolean / Boolean / Bool",
+			description:
+				"true if the expired session renewed into fresh recommendations; false if still live, unchanged, or no profile is active.",
+		},
+		snippets: {
+			typescript: `// When the app or browser tab comes back to the foreground:
+const turnedOver = await client.refreshSession();
+if (turnedOver) {
+  markRecommendationsStale();
+}`,
+			kotlin: `// When your Activity or TV app resumes:
+if (client.refreshSession()) {
+    markRecommendationsStale()
+}`,
+			swift: `// When scenePhase becomes .active:
+if try await client.refreshSession() {
+    markRecommendationsStale()
+}`,
+		},
+	},
+	{
 		id: "signOut",
 		authCategory: "state-and-session",
 		signature: {
@@ -341,7 +432,7 @@ client.switchProfile(anotherProfileId)
 		},
 		summary: "Sign out the current device",
 		description:
-			"Signs the user out on this device and clears the credentials stored here. Other devices they're signed in on aren't affected. Your onAuthStateChanged handler fires with signedIn false, so a single subscription is enough to send the app back to its sign-in screen. There is no profile-level sign-out — to leave a profile without signing out, switchProfile() to another one. This wraps the signOutSession endpoint; call the endpoint directly only if you aren't using an SDK.",
+			"Signs the user out on this device and clears the credentials stored here. Other devices they're signed in on aren't affected. Your onAuthStateChanged handler fires with signedIn false, so a single subscription is enough to send the app back to its sign-in screen. To leave a profile without signing out, call clearProfile() or switchProfile() instead. This wraps the signOutSession endpoint; call the endpoint directly only if you aren't using an SDK.",
 		params: [],
 		returns: {
 			type: "void",

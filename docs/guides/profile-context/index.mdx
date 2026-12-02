@@ -58,7 +58,7 @@ The main areas:
 
 ## Continue watching → playback list
 
-Below is **illustrative** UI: thumbnails and **`progress`** (0–100) on tiles match what **[`getPlaybackItems()`](/sdk-reference/profile-lists/get-playback-items)** returns for the browse surface. When the user opens a title sheet, the same percentage and TV season/episode hints surface through **`getTitleState().playback`** ([Understanding your media state](/guides/profile-context/media-profile-meta)).
+Below is **illustrative** UI: thumbnails and **`progress`** (0–100) on tiles match what **[`getPlaybackItems()`](/sdk-reference/profile-lists/get-playback-items)** returns for the browse surface. When the user opens a title sheet, the same status, percentage, and TV season/episode hints surface through **`getTitleState().playback`** ([Understanding your media state](/guides/profile-context/media-profile-meta)).
 
 <Frame>
 	<div className="dark:hidden">
@@ -77,7 +77,9 @@ Below is **illustrative** UI: thumbnails and **`progress`** (0–100) on tiles m
 	</div>
 </Frame>
 
-Use the **playback** list for “resume from here”: each item exposes **`progress`** (0–100). Fetch with **[`getPlaybackItems()`](/sdk-reference/profile-lists/get-playback-items)** (**cursor** via **`nextPageToken`**, **`limit`** 1–50), and remove an entry with **[`deletePlaybackItem()`](/sdk-reference/profile-lists/delete-playback-item)**. During playback, send progress via **[`scrobble()`](/sdk-reference/scrobble/scrobble)** — see **[scrobbling](/guides/profile-context/scrobbling)**.
+Use the **playback** list for your entire Continue Watching row. Each item carries a **`status`** — either **`"in_progress"`** (mid-watch, with **`progress`** 0–100) or **`"up_next"`** (the next aired episode of a TV series the viewer just finished an episode of, with `progress: 0` and a **`reason`** such as `"next_episode"` or `"next_season"`). Both kinds arrive in a single list ordered by `updatedAt` descending, so multiple TV shows can stay queued in Continue Watching alongside paused movies and episodes.
+
+Fetch with **[`getPlaybackItems()`](/sdk-reference/profile-lists/get-playback-items)** (**cursor** via **`nextPageToken`**, **`limit`** 1–50), and dismiss either kind with **[`deletePlaybackItem()`](/sdk-reference/profile-lists/delete-playback-item)**. During playback, send progress via `client.trackPlayback(item)` (backed by **[`scrobble()`](/sdk-reference/scrobble/scrobble)**) — see **[scrobbling](/guides/profile-context/scrobbling)**.
 
 ## Lists (ratings, watchlist, history)
 

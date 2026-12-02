@@ -6,6 +6,8 @@ All URIs are relative to *https://api.discovr.media*
 | ------------- | ------------- | ------------- |
 | [**createPage**](PagesApi.md#createPage) | **POST** /pages | Create a recommendation page |
 | [**getPage**](PagesApi.md#getPage) | **GET** /pages/{pageId} | Get a page |
+| [**listGenrePages**](PagesApi.md#listGenrePages) | **GET** /pages/genres | List genre pages |
+| [**listProviderPages**](PagesApi.md#listProviderPages) | **GET** /pages/providers | List provider pages |
 
 
 <a id="createPage"></a>
@@ -100,6 +102,112 @@ try {
 ### Return type
 
 [**Page**](Page.md)
+
+### Authorization
+
+
+Configure BearerAuth:
+    ApiClient.accessToken = ""
+
+### HTTP request headers
+
+ - **Content-Type**: Not defined
+ - **Accept**: application/json
+
+<a id="listGenrePages"></a>
+# **listGenrePages**
+> GenrePagesResponse listGenrePages(mediaType)
+
+List genre pages
+
+Returns the catalog of genre pages for a media type in stable order.  Each tile carries a permanent &#x60;page_id&#x60; you can open with &#x60;GET /pages/{pageId}&#x60; (or pass the tile directly to &#x60;getPage(tile)&#x60; in the SDK) without loading Home first — useful for deep links, widgets, shortcuts, or Apple TV Top Shelf modes.  Because a genre page differs by media type (\&quot;Romance\&quot; under Movies is distinct from \&quot;Romance\&quot; under Series), pass &#x60;mediaType&#x60; to choose the catalog. Items carry no profile-bound &#x60;ref&#x60;.  **Auth tier:** identity — send your refresh token in &#x60;Authorization: Bearer&#x60;. Works before a profile is selected. 
+
+### Example
+```kotlin
+// Import classes:
+//import api.discovr.infrastructure.*
+//import api.discovr.models.*
+import api.discovr.DiscovrClient
+
+// Initialize DiscovrClient (public entry point)
+val discovr = DiscovrClient(clientId = "your-client-id", storage = yourAuthStorageImpl)
+// Or manually: val discovr = PagesApi(ApiConfig(basePath = "https://api.discovr.media").apply { accessToken = "YOUR TOKEN" })
+
+val mediaType : kotlin.String = mediaType_example // kotlin.String | Media type scope for the returned genre pages (`movie`, `tv`, or `all`). Defaults to `all`.
+try {
+    val result : GenrePagesResponse = discovr.listGenrePages(mediaType)
+    println(result)
+} catch (e: ClientException) {
+    println("4xx response calling PagesApi#listGenrePages")
+    e.printStackTrace()
+} catch (e: ServerException) {
+    println("5xx response calling PagesApi#listGenrePages")
+    e.printStackTrace()
+}
+```
+
+### Parameters
+| Name | Type | Description  | Notes |
+| ------------- | ------------- | ------------- | ------------- |
+| **mediaType** | **kotlin.String**| Media type scope for the returned genre pages (&#x60;movie&#x60;, &#x60;tv&#x60;, or &#x60;all&#x60;). Defaults to &#x60;all&#x60;. | [optional] [default to MediaType.all] [enum: movie, tv, all] |
+
+### Return type
+
+[**GenrePagesResponse**](GenrePagesResponse.md)
+
+### Authorization
+
+
+Configure BearerAuth:
+    ApiClient.accessToken = ""
+
+### HTTP request headers
+
+ - **Content-Type**: Not defined
+ - **Accept**: application/json
+
+<a id="listProviderPages"></a>
+# **listProviderPages**
+> ProviderPagesResponse listProviderPages(mediaType, limit)
+
+List provider pages
+
+Returns streaming-service pages for the signed-in account&#39;s saved providers, in saved order.  Each tile carries a permanent &#x60;page_id&#x60; you can open with &#x60;GET /pages/{pageId}&#x60; (or pass the tile directly to &#x60;getPage(tile)&#x60; in the SDK) and square logo URLs in &#x60;paths&#x60;. Returns an empty &#x60;items&#x60; array when the account has no saved streaming services.  **Auth tier:** identity — send your refresh token in &#x60;Authorization: Bearer&#x60;. Works before a profile is selected. 
+
+### Example
+```kotlin
+// Import classes:
+//import api.discovr.infrastructure.*
+//import api.discovr.models.*
+import api.discovr.DiscovrClient
+
+// Initialize DiscovrClient (public entry point)
+val discovr = DiscovrClient(clientId = "your-client-id", storage = yourAuthStorageImpl)
+// Or manually: val discovr = PagesApi(ApiConfig(basePath = "https://api.discovr.media").apply { accessToken = "YOUR TOKEN" })
+
+val mediaType : kotlin.String = mediaType_example // kotlin.String | Media type filter applied to each returned provider page (`movie`, `tv`, or `all`). Defaults to `all`.
+val limit : kotlin.Int = 56 // kotlin.Int | Maximum number of provider pages to return (1–50, default 20).
+try {
+    val result : ProviderPagesResponse = discovr.listProviderPages(mediaType, limit)
+    println(result)
+} catch (e: ClientException) {
+    println("4xx response calling PagesApi#listProviderPages")
+    e.printStackTrace()
+} catch (e: ServerException) {
+    println("5xx response calling PagesApi#listProviderPages")
+    e.printStackTrace()
+}
+```
+
+### Parameters
+| **mediaType** | **kotlin.String**| Media type filter applied to each returned provider page (&#x60;movie&#x60;, &#x60;tv&#x60;, or &#x60;all&#x60;). Defaults to &#x60;all&#x60;. | [optional] [default to MediaType.all] [enum: movie, tv, all] |
+| Name | Type | Description  | Notes |
+| ------------- | ------------- | ------------- | ------------- |
+| **limit** | **kotlin.Int**| Maximum number of provider pages to return (1–50, default 20). | [optional] [default to 20] |
+
+### Return type
+
+[**ProviderPagesResponse**](ProviderPagesResponse.md)
 
 ### Authorization
 

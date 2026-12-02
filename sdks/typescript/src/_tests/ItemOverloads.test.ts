@@ -32,6 +32,7 @@ describe("DiscovrClient item-taking overloads (A16)", () => {
 		id: "TV_1396",
 		ref: "TV_1396@cw",
 		mediaType: "tv",
+		status: "in_progress",
 		title: "Breaking Bad",
 		posterPath: {},
 		backdropPath: {},
@@ -72,6 +73,7 @@ describe("DiscovrClient item-taking overloads (A16)", () => {
 		const spies = {
 			getMedia: jest.spyOn(proto, "getMedia").mockResolvedValue({} as never),
 			getMediaAssets: jest.spyOn(proto, "getMediaAssets").mockResolvedValue({} as never),
+			getMediaSegments: jest.spyOn(proto, "getMediaSegments").mockResolvedValue({} as never),
 			getSimilarRecommendations: jest
 				.spyOn(proto, "getSimilarRecommendations")
 				.mockResolvedValue({} as never),
@@ -90,6 +92,9 @@ describe("DiscovrClient item-taking overloads (A16)", () => {
 
 		await client.getMedia(mediaItem);
 		await client.getMediaAssets(mediaItem);
+		await client.getMediaSegments(mediaItem);
+		await client.getMediaSegments(playbackItem);
+		await client.getMediaSegments(playbackItem, { season: 2, episode: 4, durationMs: 2880000 });
 		await client.getSimilarRecommendations(mediaItem, { page: 2 });
 		await client.getSeasonDetails(playbackItem, 1);
 		await client.getTitleState(mediaItem, { providers: true });
@@ -105,6 +110,16 @@ describe("DiscovrClient item-taking overloads (A16)", () => {
 
 		expect(spies.getMedia).toHaveBeenCalledWith("MV_550@row", undefined);
 		expect(spies.getMediaAssets).toHaveBeenCalledWith("MV_550@row", undefined);
+		expect(spies.getMediaSegments).toHaveBeenNthCalledWith(1, "MV_550@row", undefined);
+		expect(spies.getMediaSegments).toHaveBeenNthCalledWith(2, "TV_1396@cw", {
+			season: 1,
+			episode: 3,
+		});
+		expect(spies.getMediaSegments).toHaveBeenNthCalledWith(3, "TV_1396@cw", {
+			season: 2,
+			episode: 4,
+			durationMs: 2880000,
+		});
 		expect(spies.getSimilarRecommendations).toHaveBeenCalledWith("MV_550@row", { page: 2 });
 		expect(spies.getSeasonDetails).toHaveBeenCalledWith("TV_1396@cw", 1, undefined);
 		expect(spies.getTitleState).toHaveBeenCalledWith("MV_550@row", { providers: true });

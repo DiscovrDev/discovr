@@ -42,7 +42,7 @@ export interface CrewMember {
      * @type {{ [key: string]: string; }}
      * @memberof CrewMember
      */
-    profilePath?: { [key: string]: string; };
+    profilePath?: { [key: string]: string; } | null;
 }
 
 /**

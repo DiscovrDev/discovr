@@ -1,0 +1,86 @@
+---
+title: "listGenrePages()"
+description: "List genre pages"
+---
+
+Returns the catalog of genre pages for a media type in stable order.
+
+Each tile carries a permanent `page_id` you can open with `GET /pages/&#123;pageId&#125;` (or pass the tile directly to `getPage(tile)` in the SDK) without loading Home first — useful for deep links, widgets, shortcuts, or Apple TV Top Shelf modes.
+
+Because a genre page differs by media type ("Romance" under Movies is distinct from "Romance" under Series), pass `mediaType` to choose the catalog. Items carry no profile-bound `ref`.
+
+**Auth tier:** identity — send your refresh token in `Authorization: Bearer`. Works before a profile is selected.
+
+## Parameters
+
+| Name      | Type                       | Required | Description                                                                                 |
+| --------- | -------------------------- | -------- | ------------------------------------------------------------------------------------------- |
+| mediaType | `"movie" \| "tv" \| "all"` | No       | Media type scope for the returned genre pages (`movie`, `tv`, or `all`). Defaults to `all`. |
+
+## Returns
+
+[`GenrePagesResponse`](/sdk-reference/types/pages#genrepagesresponse) — Genre pages retrieved successfully
+
+<AccordionGroup>
+<Accordion title="View response structure">
+```json
+{
+  "items": [
+{
+  "id": "string",
+  "title": "string",
+  "vertical_path": {
+  "original": "https://cdn.example.com/rows/keyword-nav-vertical.jpg",
+  "thumbnail": "https://cdn.example.com/rows/keyword-nav-vertical-thumbnail.jpg"
+},
+  "horizontal_path": {
+  "original": "https://cdn.example.com/rows/keyword-nav-horizontal.jpg",
+  "thumbnail": "https://cdn.example.com/rows/keyword-nav-horizontal-thumbnail.jpg"
+},
+  "page_id": "string",
+  "ref": "string",
+  "type": "navigation"
+}
+]
+}
+```
+</Accordion>
+</AccordionGroup>
+
+## Example
+
+<CodeGroup>
+
+```typescript TypeScript
+import { DiscovrClient } from "discovr";
+import type { GenrePagesResponse } from "discovr";
+
+const discovr = new DiscovrClient("your-client-id");
+
+// After sign-in …
+const response: GenrePagesResponse = await discovr.listGenrePages({ mediaType: "all" });
+console.log(response);
+```
+
+```kotlin Kotlin
+import api.discovr.DiscovrClient
+import api.discovr.models.GenrePagesResponse
+
+// Construct DiscovrClient with your AuthStorage implementation (see SDK README).
+suspend fun example(client: DiscovrClient) {
+    val response: GenrePagesResponse = client.listGenrePages(mediaType = DiscovrApi.MediaTypeListGenrePages.movie)
+    println(response)
+}
+```
+
+```swift Swift
+import Discovr
+
+let client = DiscovrClient(clientId: "your-client-id")
+// Response / argument types:
+// GenrePagesResponse
+let response: GenrePagesResponse = try await client.listGenrePages(mediaType: DiscovrAPI.MediaType_listGenrePages.movie)
+print(response)
+```
+
+</CodeGroup>

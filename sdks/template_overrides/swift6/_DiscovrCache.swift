@@ -24,6 +24,8 @@ private struct CacheEntry {
     let value: Any
     /// `nil` = no TTL — live until explicitly invalidated or the cache is cleared.
     let expiresAt: Double?
+    /// Snapshot ID active when a `sessionScoped` entry was cached, if known.
+    let snapshotId: String?
 }
 
 /// Type-erased box for an in-flight fetch's result. `Any` itself can't cross
@@ -60,6 +62,16 @@ public actor _DiscovrCache {
     /// across the fetch, and no non-retryable clear (`signOut`, `selectProfile`,
     /// `switchProfile`) occurred in between.
     private let retryScope: (@Sendable () async -> String?)?
+    /// Optional session-liveness guard called before serving a cached hit for a
+    /// session-scoped operation (`sessionScoped == true`). Must be a fast no-op
+    /// while the session token is fresh; when expired, renews the session token.
+    /// Returns the active `snapshotId` (or rotated `snapshotId` when
+    /// `currentSnapshot` is omitted), or `nil` when unchanged / no active profile.
+    private let ensureSessionFresh: (@Sendable () async throws -> String?)?
+    /// Optional getter for the active recommendation `snapshotId` used to tag
+    /// `sessionScoped` cache entries on commit so snapshot rotations performed
+    /// by uncached calls are detected synchronously on subsequent cache hits.
+    private let currentSnapshot: (@Sendable () async -> String?)?
     private var entries: [String: CacheEntry] = [:]
     /// Insertion order, for FIFO eviction once `maxEntries` is exceeded.
     private var insertionOrder: [String] = []
@@ -89,11 +101,15 @@ public actor _DiscovrCache {
     public init(
         enabled: Bool = true,
         timeoutSeconds: Double = 30,
-        retryScope: (@Sendable () async -> String?)? = nil
+        retryScope: (@Sendable () async -> String?)? = nil,
+        ensureSessionFresh: (@Sendable () async throws -> String?)? = nil,
+        currentSnapshot: (@Sendable () async -> String?)? = nil
     ) {
         self.enabled = enabled
         self.timeoutSeconds = timeoutSeconds
         self.retryScope = retryScope
+        self.ensureSessionFresh = ensureSessionFresh
+        self.currentSnapshot = currentSnapshot
     }
 
     /// Cache-or-fetch a single operation call, deduping concurrent identical
@@ -112,11 +128,14 @@ public actor _DiscovrCache {
     ///   - bypass: Skip the cache read (and any in-flight dedup) for this
     ///     call, but still refresh the stored entry with the result — a
     ///     "force refresh" that also warms the cache for the next normal call.
+    ///   - sessionScoped: When `true`, cache hits verify session liveness via
+    ///     `ensureSessionFresh` before returning.
     public func wrap<T: Sendable>(
         operationId: String,
         keyParams: [String: String],
         ttlSeconds: Double?,
         bypass: Bool,
+        sessionScoped: Bool = false,
         fetcher: @Sendable @escaping () async throws -> T
     ) async throws -> T {
         guard enabled else { return try await fetcher() }
@@ -125,12 +144,24 @@ public actor _DiscovrCache {
         let startScope = await retryScope?()
         let startNonRetryableGen = nonRetryableGeneration
         do {
-            return try await wrapAttempt(key: key, ttlSeconds: ttlSeconds, bypass: bypass, fetcher: fetcher)
+            return try await wrapAttempt(
+                key: key,
+                ttlSeconds: ttlSeconds,
+                bypass: bypass,
+                sessionScoped: sessionScoped,
+                fetcher: fetcher
+            )
         } catch is DiscovrCacheStaleGenerationError {
             let sameNonRetryableGen = nonRetryableGeneration == startNonRetryableGen
             let currentScope = await retryScope?()
             if sameNonRetryableGen, let startScope, currentScope == startScope {
-                return try await wrapAttempt(key: key, ttlSeconds: ttlSeconds, bypass: bypass, fetcher: fetcher)
+                return try await wrapAttempt(
+                    key: key,
+                    ttlSeconds: ttlSeconds,
+                    bypass: bypass,
+                    sessionScoped: sessionScoped,
+                    fetcher: fetcher
+                )
             }
             throw DiscovrCacheStaleGenerationError()
         }
@@ -140,29 +171,60 @@ public actor _DiscovrCache {
         key: String,
         ttlSeconds: Double?,
         bypass: Bool,
+        sessionScoped: Bool,
         fetcher: @Sendable @escaping () async throws -> T
     ) async throws -> T {
-        let now = Date().timeIntervalSince1970
-        let startGeneration = generation
+        var now = Date().timeIntervalSince1970
 
         if !bypass {
             if let cached = entries[key], cached.expiresAt == nil || cached.expiresAt! > now {
-                // Safe: `key` is namespaced per-operationId, so every entry under it
-                // was produced by this same generic `T` at its call site.
-                return cached.value as! T
+                let scopeMissingBefore: Bool
+                if sessionScoped, let retryScope {
+                    scopeMissingBefore = await retryScope() == nil
+                } else {
+                    scopeMissingBefore = false
+                }
+                if !scopeMissingBefore {
+                    let cachedSnapshotId = cached.snapshotId
+                    var freshSnapshot: String? = nil
+                    if sessionScoped, let ensureSessionFresh {
+                        freshSnapshot = try await ensureSessionFresh()
+                        if let snap = freshSnapshot, cachedSnapshotId == nil || snap != cachedSnapshotId {
+                            clearForSnapshot(snap, retryable: true)
+                        }
+                        now = Date().timeIntervalSince1970
+                    }
+                    let scopeMissingAfter: Bool
+                    if sessionScoped, let retryScope {
+                        scopeMissingAfter = await retryScope() == nil
+                    } else {
+                        scopeMissingAfter = false
+                    }
+                    if !scopeMissingAfter,
+                       let freshCached = entries[key],
+                       freshCached.expiresAt == nil || freshCached.expiresAt! > now,
+                       freshCached.snapshotId == nil || freshSnapshot == nil || freshCached.snapshotId == freshSnapshot {
+                        // Safe: `key` is namespaced per-operationId, so every entry under it
+                        // was produced by this same generic `T` at its call site.
+                        return freshCached.value as! T
+                    }
+                }
             }
+            let joinGeneration = generation
             if let pending = inFlight[key] {
                 let value = try await pending.task.value.value
                 // A clear() may have landed between this call joining the
                 // in-flight fetch and it resolving — don't hand back a result
                 // that may belong to a superseded (possibly wrong-profile)
                 // generation just because we deduped onto someone else's fetch.
-                guard generation == startGeneration else {
+                guard generation == joinGeneration else {
                     throw DiscovrCacheStaleGenerationError()
                 }
                 return value as! T
             }
         }
+
+        let startGeneration = generation
 
         let timeoutSeconds = self.timeoutSeconds
         let task = Task<AnyBox, Error> {
@@ -179,15 +241,20 @@ public actor _DiscovrCache {
             // registered its own task under the same key in the meantime.
             // Deleting unconditionally would drop that new caller's entry.
             if !bypass, inFlight[key]?.token == myToken { inFlight[key] = nil }
-            // If no clear() landed while this fetch was in flight, commit and
-            // return normally. Otherwise this result belongs to a superseded
+            let entrySnapshot = sessionScoped ? await currentSnapshot?() : nil
+            // If no clear() landed while this fetch (or snapshot read) was in flight,
+            // commit and return normally. Otherwise this result belongs to a superseded
             // (possibly wrong-profile) generation — throw instead of returning
             // it, so any follower that deduped onto this same task doesn't get
             // handed stale data either.
             guard generation == startGeneration else {
                 throw DiscovrCacheStaleGenerationError()
             }
-            entries[key] = CacheEntry(value: value, expiresAt: ttlSeconds.map { now + $0 })
+            entries[key] = CacheEntry(
+                value: value,
+                expiresAt: ttlSeconds.map { now + $0 },
+                snapshotId: entrySnapshot
+            )
             insertionOrder.append(key)
             evictIfNeeded()
             return value as! T

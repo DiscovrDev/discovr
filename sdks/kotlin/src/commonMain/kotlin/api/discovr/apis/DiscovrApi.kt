@@ -27,6 +27,7 @@ import api.discovr.models.DeviceCodePayload
 import api.discovr.models.DeviceCodePollResponse
 import api.discovr.models.DeviceCodeResponse
 import api.discovr.models.DevicePollPayload
+import api.discovr.models.GenrePagesResponse
 import api.discovr.models.GetProfilesResponse
 import api.discovr.models.GetRowItemsResponse
 import api.discovr.models.GetRowsResponse
@@ -39,6 +40,7 @@ import api.discovr.models.Page
 import api.discovr.models.PlaybackListResponse
 import api.discovr.models.Profile
 import api.discovr.models.ProfileImagesResponse
+import api.discovr.models.ProviderPagesResponse
 import api.discovr.models.RateLimitedError
 import api.discovr.models.Rating
 import api.discovr.models.RefreshTokenResponse
@@ -52,6 +54,7 @@ import api.discovr.models.SessionTokenResponse
 import api.discovr.models.SetRatingPayload
 import api.discovr.models.SignOutResponse
 import api.discovr.models.SimilarResponse
+import api.discovr.models.SkipSegmentsResponse
 import api.discovr.models.SuccessMessage
 import api.discovr.models.TitleListResponse
 import api.discovr.models.TitleState
@@ -290,7 +293,7 @@ open class DiscovrApi : ApiClient {
 
     /**
      * Remove a title from Continue Watching
-     * Removes a title from the in-progress Continue Watching list without changing its watched history. Use &#x60;MV_&lt;number&gt;&#x60; for movies, &#x60;TV_&lt;number&gt;&#x60; for TV shows (e.g., &#x60;MV_550&#x60;, &#x60;TV_1396&#x60;). 
+     * Removes a title from Continue Watching (whether &#x60;in_progress&#x60; or &#x60;up_next&#x60;) without changing its watched history. Use &#x60;MV_&lt;number&gt;&#x60; for movies, &#x60;TV_&lt;number&gt;&#x60; for TV shows (e.g., &#x60;MV_550&#x60;, &#x60;TV_1396&#x60;). 
      * @param mediaId The media ID of the title to remove. Format: &#x60;MV_&lt;number&gt;&#x60; for movies, &#x60;TV_&lt;number&gt;&#x60; for TV shows.  Also accepts an item&#39;s &#x60;ref&#x60; in place of the id. Prefer the &#x60;ref&#x60; when you have one — it resolves to the same title and sharpens the user&#39;s recommendations. 
      * @return SuccessMessage
      */
@@ -422,7 +425,7 @@ open class DiscovrApi : ApiClient {
 
     /**
      * Get media assets
-     * Returns the best-available poster, backdrop, logo, and trailer for a title — one resolved URL per asset type. Uses English/language-neutral preference for images, and picks the best official trailer when one is available.  Row items already carry &#x60;logo_path&#x60; and &#x60;trailer&#x60; when they are served, so you only need this for a title you reached some other way, such as search.  **Auth tier:** session — send your session token in &#x60;Authorization: Bearer&#x60;. The response is generic catalog metadata, but the call needs a profile: the title you open is attributed to it. 
+     * Returns the best-available poster, backdrop and logo for a title (one resolved image per type, preferring English or language-neutral images), and its videos.  Row and hero items already carry &#x60;logo_path&#x60; and &#x60;videos&#x60; when they are served, so you only need this for a title you reached some other way, such as search.  **Auth tier:** session — send your session token in &#x60;Authorization: Bearer&#x60;. The response is generic catalog metadata, but the call needs a profile: the title you open is attributed to it. 
      * @param mediaId The unique identifier of the media item. Use &#x60;MV_&lt;id&gt;&#x60; for movies or &#x60;TV_&lt;id&gt;&#x60; for TV shows (e.g., &#x60;MV_550&#x60;, &#x60;TV_1396&#x60;).  Also accepts an item&#39;s &#x60;ref&#x60; in place of the id. Prefer the &#x60;ref&#x60; when you have one — it resolves to the same title and sharpens the user&#39;s recommendations. 
      * @return MediaAssetsResponse
      */
@@ -440,6 +443,45 @@ open class DiscovrApi : ApiClient {
         val localVariableConfig = RequestConfig<kotlin.Any?>(
             RequestMethod.GET,
             "/media/{mediaId}/assets".replace("{" + "mediaId" + "}", "$mediaId"),
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = true,
+        )
+
+        return request(
+            localVariableConfig,
+            localVariableBody,
+            localVariableAuthNames
+        ).wrap()
+    }
+
+
+    /**
+     * Get skip segments
+     * Returns timestamped skip markers (intro, recap, outro/credits, preview, and post-credits) for a TV episode or movie so your player can offer Skip buttons or trigger Next Episode prompts.  For TV shows (&#x60;TV_&lt;id&gt;&#x60;), both &#x60;season&#x60; and &#x60;episode&#x60; are required. For movies (&#x60;MV_&lt;id&gt;&#x60;), omit both.  An empty &#x60;segments&#x60; array is a normal response when no markers are available for a title — hide skip controls rather than treating it as an error. Passing &#x60;durationMs&#x60; when your player knows the media duration improves timestamp accuracy across different cuts or releases.  **Auth tier:** session — send your session token in &#x60;Authorization: Bearer&#x60;. 
+     * @param mediaId The unique identifier of the media item. Use &#x60;MV_&lt;id&gt;&#x60; for movies or &#x60;TV_&lt;id&gt;&#x60; for TV shows (e.g., &#x60;MV_533535&#x60;, &#x60;TV_1396&#x60;).  Also accepts an item&#39;s &#x60;ref&#x60; in place of the id. Prefer the &#x60;ref&#x60; when you have one — it resolves to the same title and sharpens the user&#39;s recommendations. 
+     * @param season Season number (0 for specials). Required for TV shows (&#x60;TV_*&#x60;); omit for movies (&#x60;MV_*&#x60;). (optional)
+     * @param episode Episode number within the season (starting at 1). Required for TV shows (&#x60;TV_*&#x60;); omit for movies (&#x60;MV_*&#x60;). (optional)
+     * @param durationMs Optional media duration in milliseconds as reported by the player, used to improve timestamp alignment across different cuts or releases. (optional)
+     * @return SkipSegmentsResponse
+     */
+    @Suppress("UNCHECKED_CAST")
+    open suspend fun getMediaSegments(mediaId: kotlin.String, season: kotlin.Int? = null, episode: kotlin.Int? = null, durationMs: kotlin.Int? = null): HttpResponse<SkipSegmentsResponse> {
+
+        val localVariableAuthNames = listOf<String>("BearerAuth")
+
+        val localVariableBody = 
+            io.ktor.client.utils.EmptyContent
+
+        val localVariableQuery = mutableMapOf<String, List<String>>()
+        season?.apply { localVariableQuery["season"] = listOf("$season") }
+        episode?.apply { localVariableQuery["episode"] = listOf("$episode") }
+        durationMs?.apply { localVariableQuery["durationMs"] = listOf("$durationMs") }
+        val localVariableHeaders = mutableMapOf<String, String>()
+
+        val localVariableConfig = RequestConfig<kotlin.Any?>(
+            RequestMethod.GET,
+            "/media/{mediaId}/segments".replace("{" + "mediaId" + "}", "$mediaId"),
             query = localVariableQuery,
             headers = localVariableHeaders,
             requiresAuthentication = true,
@@ -488,7 +530,7 @@ open class DiscovrApi : ApiClient {
 
     /**
      * Get playback items
-     * Returns the profile&#39;s in-progress titles — everything with a saved playback position. Ordered by most recently updated. Use this to build a \&quot;Continue Watching\&quot; row.  Each item includes a &#x60;progress&#x60; field (0–100) showing how far through the title the user is. To update progress as a viewer watches, call &#x60;POST /profile/scrobble/{mediaId}&#x60;.  **Pagination:** Pass &#x60;nextPageToken&#x60; from the previous response to fetch the next page. If &#x60;hasMore&#x60; is &#x60;true&#x60;, more items are available. 
+     * Returns the profile&#39;s Continue Watching list — both in-progress titles (&#x60;status: \&quot;in_progress\&quot;&#x60;) and queued next aired TV episodes (&#x60;status: \&quot;up_next\&quot;&#x60;), ordered by most recently updated.  Each &#x60;in_progress&#x60; item includes a &#x60;progress&#x60; field (0–100) showing how far through the movie or episode the viewer is. When a viewer finishes a TV episode (progress ≥ 80%), the show automatically advances to &#x60;status: \&quot;up_next\&quot;&#x60; pointing at the next aired episode, tagged with &#x60;progress: 0&#x60; and a &#x60;reason&#x60; (&#x60;\&quot;next_episode\&quot;&#x60; or &#x60;\&quot;next_season\&quot;&#x60;). Multiple TV shows can stay &#x60;up_next&#x60; at once, interleaved with &#x60;in_progress&#x60; titles by recency. To update progress as a viewer watches, call &#x60;POST /profile/scrobble/{mediaId}&#x60;.  **Pagination:** Pass &#x60;nextPageToken&#x60; from the previous response to fetch the next page. If &#x60;hasMore&#x60; is &#x60;true&#x60;, more items are available. 
      * @param nextPageToken Opaque token from previous page for pagination (optional)
      * @param limit Maximum number of items to return (1-50, default: 10) (optional, default to 10)
      * @return PlaybackListResponse
@@ -841,7 +883,7 @@ open class DiscovrApi : ApiClient {
 
     /**
      * Get the active profile&#39;s state for a title
-     * Returns everything your UI needs to show the active profile&#39;s relationship with a title:  - **Rating**: &#x60;liked&#x60;, &#x60;disliked&#x60;, &#x60;super_liked&#x60;, or &#x60;null&#x60;. - **Watchlist**: whether the title is saved to the watchlist. - **Watch progress &amp; completion**: whether the profile has started (&#x60;watched&#x60;) or finished (&#x60;completed&#x60;) the title, total &#x60;plays&#x60;, watched &#x60;episodes&#x60; and &#x60;completedSeasons&#x60; for TV shows, and the live &#x60;playback&#x60; resume position when mid-watch. - **Providers** *(optional)*: pass &#x60;providers&#x3D;true&#x60; to include streaming availability filtered to the account&#39;s chosen services.  **Title opens &amp; recommendations.** Calling &#x60;GET /profile/titles/{mediaId}&#x60; records that the viewer opened the title and directly affects the profile&#39;s recommendations. Only call it when the title screen actually opens — prefetching or calling it on hover/focus registers every loaded tile similarly to the viewer liking the title and will skew their recommendations. Every state write (&#x60;setRating&#x60;, &#x60;clearRating&#x60;, &#x60;addToWatchlist&#x60;, &#x60;removeFromWatchlist&#x60;, &#x60;markWatched&#x60;, &#x60;markUnwatched&#x60;) returns the updated &#x60;TitleState&#x60;, so you don&#39;t need to refetch this endpoint after a change.  **Auth tier:** session — send your session token in &#x60;Authorization: Bearer&#x60;. 
+     * Returns everything your UI needs to show the active profile&#39;s relationship with a title:  - **Rating**: &#x60;liked&#x60;, &#x60;disliked&#x60;, &#x60;super_liked&#x60;, or &#x60;null&#x60;. - **Watchlist**: whether the title is saved to the watchlist. - **Watch progress &amp; completion**: whether the profile has started (&#x60;watched&#x60;) or finished (&#x60;completed&#x60;) the title, total &#x60;plays&#x60;, watched &#x60;episodes&#x60; and &#x60;completedSeasons&#x60; for TV shows, and &#x60;playback&#x60; — either the live resume position (&#x60;status: \&quot;in_progress\&quot;&#x60;) or the queued next aired episode (&#x60;status: \&quot;up_next\&quot;&#x60;). - **Providers** *(optional)*: pass &#x60;providers&#x3D;true&#x60; to include streaming availability filtered to the account&#39;s chosen services.  **Title opens &amp; recommendations.** Calling &#x60;GET /profile/titles/{mediaId}&#x60; records that the viewer opened the title and directly affects the profile&#39;s recommendations. Only call it when the title screen actually opens — prefetching or calling it on hover/focus registers every loaded tile similarly to the viewer liking the title and will skew their recommendations. Every state write (&#x60;setRating&#x60;, &#x60;clearRating&#x60;, &#x60;addToWatchlist&#x60;, &#x60;removeFromWatchlist&#x60;, &#x60;markWatched&#x60;, &#x60;markUnwatched&#x60;) returns the updated &#x60;TitleState&#x60;, so you don&#39;t need to refetch this endpoint after a change.  **Auth tier:** session — send your session token in &#x60;Authorization: Bearer&#x60;. 
      * @param mediaId The title&#39;s media ID (&#x60;MV_&lt;id&gt;&#x60; for movies, &#x60;TV_&lt;id&gt;&#x60; for TV shows).  Also accepts an item&#39;s &#x60;ref&#x60; in place of the ID. Prefer the &#x60;ref&#x60; when you have one — it resolves to the same title and sharpens recommendations. 
      * @param providers Set to &#x60;true&#x60; to include streaming provider availability filtered to the account&#39;s selected services. (optional, default to false)
      * @return TitleState
@@ -949,9 +991,115 @@ open class DiscovrApi : ApiClient {
 
 
 
+
+    /**
+     * enum for parameter mediaType
+     */
+    @Serializable
+    enum class MediaTypeListGenrePages(val value: kotlin.String) {
+        
+        @SerialName(value = "movie")
+        movie("movie"),
+        
+        @SerialName(value = "tv")
+        tv("tv"),
+        
+        @SerialName(value = "all")
+        all("all")
+        
+    }
+
+    /**
+     * List genre pages
+     * Returns the catalog of genre pages for a media type in stable order.  Each tile carries a permanent &#x60;page_id&#x60; you can open with &#x60;GET /pages/{pageId}&#x60; (or pass the tile directly to &#x60;getPage(tile)&#x60; in the SDK) without loading Home first — useful for deep links, widgets, shortcuts, or Apple TV Top Shelf modes.  Because a genre page differs by media type (\&quot;Romance\&quot; under Movies is distinct from \&quot;Romance\&quot; under Series), pass &#x60;mediaType&#x60; to choose the catalog. Items carry no profile-bound &#x60;ref&#x60;.  **Auth tier:** identity — send your refresh token in &#x60;Authorization: Bearer&#x60;. Works before a profile is selected. 
+     * @param mediaType Media type scope for the returned genre pages (&#x60;movie&#x60;, &#x60;tv&#x60;, or &#x60;all&#x60;). Defaults to &#x60;all&#x60;. (optional, default to MediaType.all)
+     * @return GenrePagesResponse
+     */
+    @Suppress("UNCHECKED_CAST")
+    open suspend fun listGenrePages(mediaType: MediaTypeListGenrePages? = MediaTypeListGenrePages.all): HttpResponse<GenrePagesResponse> {
+
+        val localVariableAuthNames = listOf<String>("BearerAuth")
+
+        val localVariableBody = 
+            io.ktor.client.utils.EmptyContent
+
+        val localVariableQuery = mutableMapOf<String, List<String>>()
+        mediaType?.apply { localVariableQuery["mediaType"] = listOf("${ mediaType.value }") }
+        val localVariableHeaders = mutableMapOf<String, String>()
+
+        val localVariableConfig = RequestConfig<kotlin.Any?>(
+            RequestMethod.GET,
+            "/pages/genres",
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = true,
+        )
+
+        return request(
+            localVariableConfig,
+            localVariableBody,
+            localVariableAuthNames
+        ).wrap()
+    }
+
+
+
+    /**
+     * enum for parameter mediaType
+     */
+    @Serializable
+    enum class MediaTypeListProviderPages(val value: kotlin.String) {
+        
+        @SerialName(value = "movie")
+        movie("movie"),
+        
+        @SerialName(value = "tv")
+        tv("tv"),
+        
+        @SerialName(value = "all")
+        all("all")
+        
+    }
+
+    /**
+     * List provider pages
+     * Returns streaming-service pages for the signed-in account&#39;s saved providers, in saved order.  Each tile carries a permanent &#x60;page_id&#x60; you can open with &#x60;GET /pages/{pageId}&#x60; (or pass the tile directly to &#x60;getPage(tile)&#x60; in the SDK) and square logo URLs in &#x60;paths&#x60;. Returns an empty &#x60;items&#x60; array when the account has no saved streaming services.  **Auth tier:** identity — send your refresh token in &#x60;Authorization: Bearer&#x60;. Works before a profile is selected. 
+     * @param mediaType Media type filter applied to each returned provider page (&#x60;movie&#x60;, &#x60;tv&#x60;, or &#x60;all&#x60;). Defaults to &#x60;all&#x60;. (optional, default to MediaType.all)
+     * @param limit Maximum number of provider pages to return (1–50, default 20). (optional, default to 20)
+     * @return ProviderPagesResponse
+     */
+    @Suppress("UNCHECKED_CAST")
+    open suspend fun listProviderPages(mediaType: MediaTypeListProviderPages? = MediaTypeListProviderPages.all, limit: kotlin.Int? = 20): HttpResponse<ProviderPagesResponse> {
+
+        val localVariableAuthNames = listOf<String>("BearerAuth")
+
+        val localVariableBody = 
+            io.ktor.client.utils.EmptyContent
+
+        val localVariableQuery = mutableMapOf<String, List<String>>()
+        mediaType?.apply { localVariableQuery["mediaType"] = listOf("${ mediaType.value }") }
+        limit?.apply { localVariableQuery["limit"] = listOf("$limit") }
+        val localVariableHeaders = mutableMapOf<String, String>()
+
+        val localVariableConfig = RequestConfig<kotlin.Any?>(
+            RequestMethod.GET,
+            "/pages/providers",
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = true,
+        )
+
+        return request(
+            localVariableConfig,
+            localVariableBody,
+            localVariableAuthNames
+        ).wrap()
+    }
+
+
     /**
      * Mark a title, season, or episode as unwatched
-     * Takes a movie, a TV show, a season, or an episode back to unwatched in one atomic call.  It removes the watched state for that scope and clears any in-progress Continue Watching position inside it. Calling it for a title that isn&#39;t watched changes nothing and still succeeds, so it&#39;s safe to retry.  For TV shows, &#x60;season&#x60; and &#x60;episode&#x60; choose how much to undo:  - Omit both to undo **the whole show**, every season. - Pass &#x60;season&#x60; to undo **that season**. - Pass &#x60;season&#x60; and &#x60;episode&#x60; to undo **that episode**.  Returns the title&#39;s updated &#x60;TitleState&#x60;, so you don&#39;t need to refetch &#x60;getTitleState&#x60;.  **Auth tier:** session — send your session token in &#x60;Authorization: Bearer&#x60;. 
+     * Takes a movie, a TV show, a season, or an episode back to unwatched in one atomic call.  It removes the watched state for that scope, clears any in-progress Continue Watching position inside it, and clears any &#x60;up_next&#x60; entry on a TV show. Calling it for a title that isn&#39;t watched changes nothing and still succeeds, so it&#39;s safe to retry.  For TV shows, &#x60;season&#x60; and &#x60;episode&#x60; choose how much to undo:  - Omit both to undo **the whole show**, every season. - Pass &#x60;season&#x60; to undo **that season**. - Pass &#x60;season&#x60; and &#x60;episode&#x60; to undo **that episode**.  Returns the title&#39;s updated &#x60;TitleState&#x60;, so you don&#39;t need to refetch &#x60;getTitleState&#x60;.  **Auth tier:** session — send your session token in &#x60;Authorization: Bearer&#x60;. 
      * @param mediaId The title&#39;s media ID (&#x60;MV_&lt;id&gt;&#x60; or &#x60;TV_&lt;id&gt;&#x60;), or an item &#x60;ref&#x60;. 
      * @param season TV only. Season number. Omit to undo every season of the show. (optional)
      * @param episode TV only, and only together with &#x60;season&#x60;. Episode number. Omit to undo the whole season. (optional)
@@ -988,7 +1136,7 @@ open class DiscovrApi : ApiClient {
 
     /**
      * Mark a title, season, or episode as watched
-     * Marks a movie, an entire TV show, a season, or a single episode as watched in one atomic call.  For TV shows, &#x60;season&#x60; and &#x60;episode&#x60; pick the scope:  - Omit both to mark **every aired episode** across all regular seasons (season 1 and up) as watched. Specials (season &#x60;0&#x60;) are excluded. - Pass &#x60;season&#x60; to mark every aired episode of **that season**. - Pass &#x60;season&#x60; and &#x60;episode&#x60; to mark **that episode**.  Any in-progress Continue Watching position within the marked scope is cleared automatically. Returns the title&#39;s updated &#x60;TitleState&#x60;, so you don&#39;t need to refetch &#x60;getTitleState&#x60;.  **Auth tier:** session — send your session token in &#x60;Authorization: Bearer&#x60;. 
+     * Marks a movie, an entire TV show, a season, or a single episode as watched in one atomic call.  For TV shows, &#x60;season&#x60; and &#x60;episode&#x60; pick the scope:  - Omit both to mark **every aired episode** across all regular seasons (season 1 and up) as watched. Specials (season &#x60;0&#x60;) are excluded. - Pass &#x60;season&#x60; to mark every aired episode of **that season**. - Pass &#x60;season&#x60; and &#x60;episode&#x60; to mark **that episode**.  Any Continue Watching entry (&#x60;in_progress&#x60; or &#x60;up_next&#x60;) within the marked scope is cleared automatically; manual marking does not create a new &#x60;up_next&#x60; entry. Returns the title&#39;s updated &#x60;TitleState&#x60;, so you don&#39;t need to refetch &#x60;getTitleState&#x60;.  **Auth tier:** session — send your session token in &#x60;Authorization: Bearer&#x60;. 
      * @param mediaId The title&#39;s media ID (&#x60;MV_&lt;id&gt;&#x60; or &#x60;TV_&lt;id&gt;&#x60;), or an item &#x60;ref&#x60;. 
      * @param season TV only. Season number. Omit to mark every aired season of the show. (optional)
      * @param episode TV only, and only together with &#x60;season&#x60;. Episode number. Omit to mark the whole season. (optional)
@@ -1177,7 +1325,7 @@ open class DiscovrApi : ApiClient {
 
     /**
      * Record playback progress
-     * Scrobbling is Discovr&#39;s single-call way to track playback. One call updates live resume progress, watch history, completion, and the watchlist.  Send the viewer&#39;s real position when playback starts (not &#x60;0&#x60; when resuming), about every 30 seconds while watching, and right away on pause, resume, seek, and completion. Discovr handles the rest:  - The title stays in Continue Watching until the movie or episode crosses 80%. - Once progress reaches 20% or more, the title is automatically removed from the watchlist — for both movies and TV shows. - Once progress reaches 80% or more, the movie or episode is marked watched and leaves Continue Watching. Lower progress later (such as a rewind) moves the live position without undoing completion — use &#x60;markUnwatched&#x60; to undo a watch. - For TV shows, include &#x60;season&#x60; and &#x60;episode&#x60; in &#x60;tv&#x60;. When an episode crosses 80%, the response includes &#x60;completedSeasons&#x60; listing every season now fully watched.  **Auth tier:** session — send your session token in &#x60;Authorization: Bearer&#x60;. 
+     * Scrobbling is Discovr&#39;s single-call way to track playback. One call updates live resume progress, watch history, completion, and the watchlist.  Send the viewer&#39;s real position when playback starts (not &#x60;0&#x60; when resuming), about every 30 seconds while watching, and right away on pause, resume, seek, and completion. Discovr handles the rest:  - While progress is below 80%, the title stays in Continue Watching with &#x60;status: \&quot;in_progress\&quot;&#x60;. - Once progress reaches 20% or more, the title is automatically removed from the watchlist — for both movies and TV shows. - Once progress reaches 80% or more, the movie or episode is marked watched. Movies leave Continue Watching; for TV shows, if another aired regular-season episode follows, the show advances to &#x60;status: \&quot;up_next\&quot;&#x60; (pointing at the next aired episode with &#x60;progress: 0&#x60; and a &#x60;reason&#x60;), otherwise it leaves Continue Watching. Lower progress later (such as a rewind) moves the live position without undoing completion — use &#x60;markUnwatched&#x60; to undo a watch. - For TV shows, include &#x60;season&#x60; and &#x60;episode&#x60; in &#x60;tv&#x60;. When an episode crosses 80%, the response includes &#x60;completedSeasons&#x60; listing every season now fully watched.  **Auth tier:** session — send your session token in &#x60;Authorization: Bearer&#x60;. 
      * @param mediaId The media ID in &#x60;MV_&lt;number&gt;&#x60; or &#x60;TV_&lt;number&gt;&#x60; format (e.g., &#x60;MV_550&#x60;, &#x60;TV_1396&#x60;).  Also accepts an item&#39;s &#x60;ref&#x60; in place of the id. Prefer the &#x60;ref&#x60; when you have one — it resolves to the same title and sharpens the user&#39;s recommendations. 
      * @param scrobbleProgressBody 
      * @return ScrobbleResponse

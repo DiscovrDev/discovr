@@ -24,6 +24,7 @@ import api.discovr.models.DeviceCodeResponse
 import api.discovr.models.DevicePollPayload
 import api.discovr.models.EpisodeRef
 import api.discovr.models.FilterSpec
+import api.discovr.models.GenrePagesResponse
 import api.discovr.models.GetProfilesResponse
 import api.discovr.models.GetRowItemsResponse
 import api.discovr.models.GetRowsResponse
@@ -36,6 +37,7 @@ import api.discovr.models.Page
 import api.discovr.models.PlaybackListResponse
 import api.discovr.models.Profile
 import api.discovr.models.ProfileImagesResponse
+import api.discovr.models.ProviderPagesResponse
 import api.discovr.models.Rating
 import api.discovr.models.RefreshTokenResponse
 import api.discovr.models.Row
@@ -48,6 +50,7 @@ import api.discovr.models.SessionTokenResponse
 import api.discovr.models.SetRatingPayload
 import api.discovr.models.SignOutResponse
 import api.discovr.models.SimilarResponse
+import api.discovr.models.SkipSegmentsResponse
 import api.discovr.models.SuccessMessage
 import api.discovr.models.TitleListResponse
 import api.discovr.models.TitleState
@@ -125,6 +128,12 @@ abstract class _DiscovrClientBase {
     suspend fun signOutSession(): SignOutResponse =
         identityApiCall { signOutSession() }
 
+    suspend fun listGenrePages(mediaType: DiscovrApi.MediaTypeListGenrePages? = null, bypassCache: Boolean = false): GenrePagesResponse =
+        _cache.wrap("listGenrePages", mapOf("mediaType" to mediaType), 3600000L, bypassCache) { identityApiCall { listGenrePages(mediaType = mediaType) } }
+
+    suspend fun listProviderPages(mediaType: DiscovrApi.MediaTypeListProviderPages? = null, limit: Int? = null): ProviderPagesResponse =
+        identityApiCall { listProviderPages(mediaType = mediaType, limit = limit) }
+
     suspend fun getProfiles(bypassCache: Boolean = false): GetProfilesResponse =
         _cache.wrap("getProfiles", mapOf(), null, bypassCache) { identityApiCall { getProfiles() } }
 
@@ -152,19 +161,19 @@ abstract class _DiscovrClientBase {
     // ── Session tier — session token bearer ─────────────────────────────────────────────────────
 
     suspend fun createPage(pageFilters: FilterSpec? = null, bypassCache: Boolean = false): CreatePageResponse =
-        _cache.wrap("createPage", mapOf("pageFilters" to pageFilters), null, bypassCache) { sessionApiCall { createPage(CreatePagePayload(pageFilters = pageFilters)) } }
+        _cache.wrap("createPage", mapOf("pageFilters" to pageFilters), null, bypassCache, sessionScoped = true) { sessionApiCall { createPage(CreatePagePayload(pageFilters = pageFilters)) } }
 
     suspend fun getPage(pageId: String, bypassCache: Boolean = false): Page =
-        _cache.wrap("getPage", mapOf("pageId" to pageId), null, bypassCache) { sessionApiCall { getPage(pageId) } }
+        _cache.wrap("getPage", mapOf("pageId" to pageId), null, bypassCache, sessionScoped = true) { sessionApiCall { getPage(pageId) } }
 
     suspend fun getRows(pageId: String, nextPageToken: String? = null, limit: Int? = null, bypassCache: Boolean = false): GetRowsResponse =
-        _cache.wrap("getRows", mapOf("pageId" to pageId, "nextPageToken" to nextPageToken, "limit" to limit), null, bypassCache) { sessionApiCall { getRows(pageId, nextPageToken = nextPageToken, limit = limit) } }
+        _cache.wrap("getRows", mapOf("pageId" to pageId, "nextPageToken" to nextPageToken, "limit" to limit), null, bypassCache, sessionScoped = true) { sessionApiCall { getRows(pageId, nextPageToken = nextPageToken, limit = limit) } }
 
     suspend fun getRow(pageId: String, rowId: String, bypassCache: Boolean = false): Row =
-        _cache.wrap("getRow", mapOf("pageId" to pageId, "rowId" to rowId), null, bypassCache) { sessionApiCall { getRow(pageId, rowId) } }
+        _cache.wrap("getRow", mapOf("pageId" to pageId, "rowId" to rowId), null, bypassCache, sessionScoped = true) { sessionApiCall { getRow(pageId, rowId) } }
 
     suspend fun getRowItems(pageId: String, rowId: String, nextPageToken: String? = null, limit: Int? = null, bypassCache: Boolean = false): GetRowItemsResponse =
-        _cache.wrap("getRowItems", mapOf("pageId" to pageId, "rowId" to rowId, "nextPageToken" to nextPageToken, "limit" to limit), null, bypassCache) { sessionApiCall { getRowItems(pageId, rowId, nextPageToken = nextPageToken, limit = limit) } }
+        _cache.wrap("getRowItems", mapOf("pageId" to pageId, "rowId" to rowId, "nextPageToken" to nextPageToken, "limit" to limit), null, bypassCache, sessionScoped = true) { sessionApiCall { getRowItems(pageId, rowId, nextPageToken = nextPageToken, limit = limit) } }
 
     suspend fun getTitles(rating: Rating? = null, watchlist: Boolean? = false, watched: Boolean? = false, nextPageToken: String? = null, limit: Int? = null): TitleListResponse =
         sessionApiCall { getTitles(rating = rating, watchlist = watchlist, watched = watched, nextPageToken = nextPageToken, limit = limit) }
@@ -206,19 +215,22 @@ abstract class _DiscovrClientBase {
         sessionApiCall { importHistory(ImportHistoryPayload(mediaId = mediaId, imported = imported, updatedAt = updatedAt, season = season, episode = episode)) }
 
     suspend fun getMedia(mediaId: String, bypassCache: Boolean = false): MediaResponse =
-        _cache.wrap("getMedia", mapOf("mediaId" to mediaId), null, bypassCache) { sessionApiCall { getMedia(mediaId) } }
+        _cache.wrap("getMedia", mapOf("mediaId" to mediaId), null, bypassCache, sessionScoped = true) { sessionApiCall { getMedia(mediaId) } }
 
     suspend fun getMediaAssets(mediaId: String, bypassCache: Boolean = false): MediaAssetsResponse =
-        _cache.wrap("getMediaAssets", mapOf("mediaId" to mediaId), null, bypassCache) { sessionApiCall { getMediaAssets(mediaId) } }
+        _cache.wrap("getMediaAssets", mapOf("mediaId" to mediaId), null, bypassCache, sessionScoped = true) { sessionApiCall { getMediaAssets(mediaId) } }
+
+    suspend fun getMediaSegments(mediaId: String, season: Int? = null, episode: Int? = null, durationMs: Int? = null, bypassCache: Boolean = false): SkipSegmentsResponse =
+        _cache.wrap("getMediaSegments", mapOf("mediaId" to mediaId, "season" to season, "episode" to episode, "durationMs" to durationMs), null, bypassCache, sessionScoped = true) { sessionApiCall { getMediaSegments(mediaId, season = season, episode = episode, durationMs = durationMs) } }
 
     suspend fun getSeasonDetails(mediaId: String, seasonNumber: Int, language: String? = null, bypassCache: Boolean = false): SeasonDetailsResponse =
-        _cache.wrap("getSeasonDetails", mapOf("mediaId" to mediaId, "seasonNumber" to seasonNumber, "language" to language), null, bypassCache) { sessionApiCall { getSeasonDetails(mediaId, seasonNumber, language = language) } }
+        _cache.wrap("getSeasonDetails", mapOf("mediaId" to mediaId, "seasonNumber" to seasonNumber, "language" to language), null, bypassCache, sessionScoped = true) { sessionApiCall { getSeasonDetails(mediaId, seasonNumber, language = language) } }
 
     suspend fun getSimilarRecommendations(mediaId: String, language: String? = null, page: Int? = null, bypassCache: Boolean = false): SimilarResponse =
-        _cache.wrap("getSimilarRecommendations", mapOf("mediaId" to mediaId, "language" to language, "page" to page), 3600000L, bypassCache) { sessionApiCall { getSimilarRecommendations(mediaId, language = language, page = page) } }
+        _cache.wrap("getSimilarRecommendations", mapOf("mediaId" to mediaId, "language" to language, "page" to page), 3600000L, bypassCache, sessionScoped = true) { sessionApiCall { getSimilarRecommendations(mediaId, language = language, page = page) } }
 
     suspend fun searchMedia(query: String? = null, q: String? = null, page: Int? = null, bypassCache: Boolean = false): SearchResponse =
-        _cache.wrap("searchMedia", mapOf("query" to query, "q" to q, "page" to page), 3600000L, bypassCache) { sessionApiCall { searchMedia(query = query, q = q, page = page) } }
+        _cache.wrap("searchMedia", mapOf("query" to query, "q" to q, "page" to page), 3600000L, bypassCache, sessionScoped = true) { sessionApiCall { searchMedia(query = query, q = q, page = page) } }
 
     // ── Public endpoints — no bearer required ─────────────────────────────────────────────────────
 

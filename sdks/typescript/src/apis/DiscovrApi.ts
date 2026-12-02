@@ -27,6 +27,7 @@ import type {
   DeviceCodePollResponse,
   DeviceCodeResponse,
   DevicePollPayload,
+  GenrePagesResponse,
   GetProfilesResponse,
   GetRowItemsResponse,
   GetRowsResponse,
@@ -39,6 +40,7 @@ import type {
   PlaybackListResponse,
   Profile,
   ProfileImagesResponse,
+  ProviderPagesResponse,
   RateLimitedError,
   Rating,
   RefreshTokenResponse,
@@ -52,6 +54,7 @@ import type {
   SetRatingPayload,
   SignOutResponse,
   SimilarResponse,
+  SkipSegmentsResponse,
   SuccessMessage,
   TitleListResponse,
   TitleState,
@@ -83,6 +86,8 @@ import {
     DeviceCodeResponseToJSON,
     DevicePollPayloadFromJSON,
     DevicePollPayloadToJSON,
+    GenrePagesResponseFromJSON,
+    GenrePagesResponseToJSON,
     GetProfilesResponseFromJSON,
     GetProfilesResponseToJSON,
     GetRowItemsResponseFromJSON,
@@ -107,6 +112,8 @@ import {
     ProfileToJSON,
     ProfileImagesResponseFromJSON,
     ProfileImagesResponseToJSON,
+    ProviderPagesResponseFromJSON,
+    ProviderPagesResponseToJSON,
     RateLimitedErrorFromJSON,
     RateLimitedErrorToJSON,
     RatingFromJSON,
@@ -133,6 +140,8 @@ import {
     SignOutResponseToJSON,
     SimilarResponseFromJSON,
     SimilarResponseToJSON,
+    SkipSegmentsResponseFromJSON,
+    SkipSegmentsResponseToJSON,
     SuccessMessageFromJSON,
     SuccessMessageToJSON,
     TitleListResponseFromJSON,
@@ -188,6 +197,13 @@ interface GetMediaRequest {
 
 interface GetMediaAssetsRequest {
     mediaId: string;
+}
+
+interface GetMediaSegmentsRequest {
+    mediaId: string;
+    season?: number;
+    episode?: number;
+    durationMs?: number;
 }
 
 interface GetPageRequest {
@@ -258,6 +274,15 @@ interface GetTitlesRequest {
 
 interface ImportHistoryRequest {
     importHistoryPayload: ImportHistoryPayload;
+}
+
+interface ListGenrePagesRequest {
+    mediaType?: ListGenrePagesMediaTypeEnum;
+}
+
+interface ListProviderPagesRequest {
+    mediaType?: ListProviderPagesMediaTypeEnum;
+    limit?: number;
 }
 
 interface MarkUnwatchedRequest {
@@ -598,7 +623,7 @@ export class DiscovrApi extends runtime.BaseAPI {
     }
 
     /**
-     * Removes a title from the in-progress Continue Watching list without changing its watched history. Use `MV_<number>` for movies, `TV_<number>` for TV shows (e.g., `MV_550`, `TV_1396`). 
+     * Removes a title from Continue Watching (whether `in_progress` or `up_next`) without changing its watched history. Use `MV_<number>` for movies, `TV_<number>` for TV shows (e.g., `MV_550`, `TV_1396`). 
      * Remove a title from Continue Watching
      */
     async deletePlaybackItemRaw(requestParameters: DeletePlaybackItemRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<SuccessMessage>> {
@@ -636,7 +661,7 @@ export class DiscovrApi extends runtime.BaseAPI {
     }
 
     /**
-     * Removes a title from the in-progress Continue Watching list without changing its watched history. Use `MV_<number>` for movies, `TV_<number>` for TV shows (e.g., `MV_550`, `TV_1396`). 
+     * Removes a title from Continue Watching (whether `in_progress` or `up_next`) without changing its watched history. Use `MV_<number>` for movies, `TV_<number>` for TV shows (e.g., `MV_550`, `TV_1396`). 
      * Remove a title from Continue Watching
      */
     async deletePlaybackItem(mediaId: string, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<SuccessMessage> {
@@ -780,7 +805,7 @@ export class DiscovrApi extends runtime.BaseAPI {
     }
 
     /**
-     * Returns the best-available poster, backdrop, logo, and trailer for a title — one resolved URL per asset type. Uses English/language-neutral preference for images, and picks the best official trailer when one is available.  Row items already carry `logo_path` and `trailer` when they are served, so you only need this for a title you reached some other way, such as search.  **Auth tier:** session — send your session token in `Authorization: Bearer`. The response is generic catalog metadata, but the call needs a profile: the title you open is attributed to it. 
+     * Returns the best-available poster, backdrop and logo for a title (one resolved image per type, preferring English or language-neutral images), and its videos.  Row and hero items already carry `logo_path` and `videos` when they are served, so you only need this for a title you reached some other way, such as search.  **Auth tier:** session — send your session token in `Authorization: Bearer`. The response is generic catalog metadata, but the call needs a profile: the title you open is attributed to it. 
      * Get media assets
      */
     async getMediaAssetsRaw(requestParameters: GetMediaAssetsRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<MediaAssetsResponse>> {
@@ -818,11 +843,70 @@ export class DiscovrApi extends runtime.BaseAPI {
     }
 
     /**
-     * Returns the best-available poster, backdrop, logo, and trailer for a title — one resolved URL per asset type. Uses English/language-neutral preference for images, and picks the best official trailer when one is available.  Row items already carry `logo_path` and `trailer` when they are served, so you only need this for a title you reached some other way, such as search.  **Auth tier:** session — send your session token in `Authorization: Bearer`. The response is generic catalog metadata, but the call needs a profile: the title you open is attributed to it. 
+     * Returns the best-available poster, backdrop and logo for a title (one resolved image per type, preferring English or language-neutral images), and its videos.  Row and hero items already carry `logo_path` and `videos` when they are served, so you only need this for a title you reached some other way, such as search.  **Auth tier:** session — send your session token in `Authorization: Bearer`. The response is generic catalog metadata, but the call needs a profile: the title you open is attributed to it. 
      * Get media assets
      */
     async getMediaAssets(mediaId: string, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<MediaAssetsResponse> {
         const response = await this.getMediaAssetsRaw({ mediaId: mediaId }, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Returns timestamped skip markers (intro, recap, outro/credits, preview, and post-credits) for a TV episode or movie so your player can offer Skip buttons or trigger Next Episode prompts.  For TV shows (`TV_<id>`), both `season` and `episode` are required. For movies (`MV_<id>`), omit both.  An empty `segments` array is a normal response when no markers are available for a title — hide skip controls rather than treating it as an error. Passing `durationMs` when your player knows the media duration improves timestamp accuracy across different cuts or releases.  **Auth tier:** session — send your session token in `Authorization: Bearer`. 
+     * Get skip segments
+     */
+    async getMediaSegmentsRaw(requestParameters: GetMediaSegmentsRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<SkipSegmentsResponse>> {
+        if (requestParameters['mediaId'] == null) {
+            throw new runtime.RequiredError(
+                'mediaId',
+                'Required parameter "mediaId" was null or undefined when calling getMediaSegments().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        if (requestParameters['season'] != null) {
+            queryParameters['season'] = requestParameters['season'];
+        }
+
+        if (requestParameters['episode'] != null) {
+            queryParameters['episode'] = requestParameters['episode'];
+        }
+
+        if (requestParameters['durationMs'] != null) {
+            queryParameters['durationMs'] = requestParameters['durationMs'];
+        }
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        if (this.configuration && this.configuration.accessToken) {
+            const token = this.configuration.accessToken;
+            const tokenString = await token("BearerAuth", []);
+
+            if (tokenString) {
+                headerParameters["Authorization"] = `Bearer ${tokenString}`;
+            }
+        }
+
+        let urlPath = `/media/{mediaId}/segments`;
+        urlPath = urlPath.replace(`{${"mediaId"}}`, encodeURIComponent(String(requestParameters['mediaId'])));
+
+        const response = await this.request({
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        }, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => SkipSegmentsResponseFromJSON(jsonValue));
+    }
+
+    /**
+     * Returns timestamped skip markers (intro, recap, outro/credits, preview, and post-credits) for a TV episode or movie so your player can offer Skip buttons or trigger Next Episode prompts.  For TV shows (`TV_<id>`), both `season` and `episode` are required. For movies (`MV_<id>`), omit both.  An empty `segments` array is a normal response when no markers are available for a title — hide skip controls rather than treating it as an error. Passing `durationMs` when your player knows the media duration improves timestamp accuracy across different cuts or releases.  **Auth tier:** session — send your session token in `Authorization: Bearer`. 
+     * Get skip segments
+     */
+    async getMediaSegments(mediaId: string, season?: number, episode?: number, durationMs?: number, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<SkipSegmentsResponse> {
+        const response = await this.getMediaSegmentsRaw({ mediaId: mediaId, season: season, episode: episode, durationMs: durationMs }, initOverrides);
         return await response.value();
     }
 
@@ -874,7 +958,7 @@ export class DiscovrApi extends runtime.BaseAPI {
     }
 
     /**
-     * Returns the profile\'s in-progress titles — everything with a saved playback position. Ordered by most recently updated. Use this to build a \"Continue Watching\" row.  Each item includes a `progress` field (0–100) showing how far through the title the user is. To update progress as a viewer watches, call `POST /profile/scrobble/{mediaId}`.  **Pagination:** Pass `nextPageToken` from the previous response to fetch the next page. If `hasMore` is `true`, more items are available. 
+     * Returns the profile\'s Continue Watching list — both in-progress titles (`status: \"in_progress\"`) and queued next aired TV episodes (`status: \"up_next\"`), ordered by most recently updated.  Each `in_progress` item includes a `progress` field (0–100) showing how far through the movie or episode the viewer is. When a viewer finishes a TV episode (progress ≥ 80%), the show automatically advances to `status: \"up_next\"` pointing at the next aired episode, tagged with `progress: 0` and a `reason` (`\"next_episode\"` or `\"next_season\"`). Multiple TV shows can stay `up_next` at once, interleaved with `in_progress` titles by recency. To update progress as a viewer watches, call `POST /profile/scrobble/{mediaId}`.  **Pagination:** Pass `nextPageToken` from the previous response to fetch the next page. If `hasMore` is `true`, more items are available. 
      * Get playback items
      */
     async getPlaybackItemsRaw(requestParameters: GetPlaybackItemsRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<PlaybackListResponse>> {
@@ -912,7 +996,7 @@ export class DiscovrApi extends runtime.BaseAPI {
     }
 
     /**
-     * Returns the profile\'s in-progress titles — everything with a saved playback position. Ordered by most recently updated. Use this to build a \"Continue Watching\" row.  Each item includes a `progress` field (0–100) showing how far through the title the user is. To update progress as a viewer watches, call `POST /profile/scrobble/{mediaId}`.  **Pagination:** Pass `nextPageToken` from the previous response to fetch the next page. If `hasMore` is `true`, more items are available. 
+     * Returns the profile\'s Continue Watching list — both in-progress titles (`status: \"in_progress\"`) and queued next aired TV episodes (`status: \"up_next\"`), ordered by most recently updated.  Each `in_progress` item includes a `progress` field (0–100) showing how far through the movie or episode the viewer is. When a viewer finishes a TV episode (progress ≥ 80%), the show automatically advances to `status: \"up_next\"` pointing at the next aired episode, tagged with `progress: 0` and a `reason` (`\"next_episode\"` or `\"next_season\"`). Multiple TV shows can stay `up_next` at once, interleaved with `in_progress` titles by recency. To update progress as a viewer watches, call `POST /profile/scrobble/{mediaId}`.  **Pagination:** Pass `nextPageToken` from the previous response to fetch the next page. If `hasMore` is `true`, more items are available. 
      * Get playback items
      */
     async getPlaybackItems(nextPageToken?: string, limit?: number, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<PlaybackListResponse> {
@@ -1388,7 +1472,7 @@ export class DiscovrApi extends runtime.BaseAPI {
     }
 
     /**
-     * Returns everything your UI needs to show the active profile\'s relationship with a title:  - **Rating**: `liked`, `disliked`, `super_liked`, or `null`. - **Watchlist**: whether the title is saved to the watchlist. - **Watch progress & completion**: whether the profile has started (`watched`) or finished (`completed`) the title, total `plays`, watched `episodes` and `completedSeasons` for TV shows, and the live `playback` resume position when mid-watch. - **Providers** *(optional)*: pass `providers=true` to include streaming availability filtered to the account\'s chosen services.  **Title opens & recommendations.** Calling `GET /profile/titles/{mediaId}` records that the viewer opened the title and directly affects the profile\'s recommendations. Only call it when the title screen actually opens — prefetching or calling it on hover/focus registers every loaded tile similarly to the viewer liking the title and will skew their recommendations. Every state write (`setRating`, `clearRating`, `addToWatchlist`, `removeFromWatchlist`, `markWatched`, `markUnwatched`) returns the updated `TitleState`, so you don\'t need to refetch this endpoint after a change.  **Auth tier:** session — send your session token in `Authorization: Bearer`. 
+     * Returns everything your UI needs to show the active profile\'s relationship with a title:  - **Rating**: `liked`, `disliked`, `super_liked`, or `null`. - **Watchlist**: whether the title is saved to the watchlist. - **Watch progress & completion**: whether the profile has started (`watched`) or finished (`completed`) the title, total `plays`, watched `episodes` and `completedSeasons` for TV shows, and `playback` — either the live resume position (`status: \"in_progress\"`) or the queued next aired episode (`status: \"up_next\"`). - **Providers** *(optional)*: pass `providers=true` to include streaming availability filtered to the account\'s chosen services.  **Title opens & recommendations.** Calling `GET /profile/titles/{mediaId}` records that the viewer opened the title and directly affects the profile\'s recommendations. Only call it when the title screen actually opens — prefetching or calling it on hover/focus registers every loaded tile similarly to the viewer liking the title and will skew their recommendations. Every state write (`setRating`, `clearRating`, `addToWatchlist`, `removeFromWatchlist`, `markWatched`, `markUnwatched`) returns the updated `TitleState`, so you don\'t need to refetch this endpoint after a change.  **Auth tier:** session — send your session token in `Authorization: Bearer`. 
      * Get the active profile\'s state for a title
      */
     async getTitleStateRaw(requestParameters: GetTitleStateRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<TitleState>> {
@@ -1430,7 +1514,7 @@ export class DiscovrApi extends runtime.BaseAPI {
     }
 
     /**
-     * Returns everything your UI needs to show the active profile\'s relationship with a title:  - **Rating**: `liked`, `disliked`, `super_liked`, or `null`. - **Watchlist**: whether the title is saved to the watchlist. - **Watch progress & completion**: whether the profile has started (`watched`) or finished (`completed`) the title, total `plays`, watched `episodes` and `completedSeasons` for TV shows, and the live `playback` resume position when mid-watch. - **Providers** *(optional)*: pass `providers=true` to include streaming availability filtered to the account\'s chosen services.  **Title opens & recommendations.** Calling `GET /profile/titles/{mediaId}` records that the viewer opened the title and directly affects the profile\'s recommendations. Only call it when the title screen actually opens — prefetching or calling it on hover/focus registers every loaded tile similarly to the viewer liking the title and will skew their recommendations. Every state write (`setRating`, `clearRating`, `addToWatchlist`, `removeFromWatchlist`, `markWatched`, `markUnwatched`) returns the updated `TitleState`, so you don\'t need to refetch this endpoint after a change.  **Auth tier:** session — send your session token in `Authorization: Bearer`. 
+     * Returns everything your UI needs to show the active profile\'s relationship with a title:  - **Rating**: `liked`, `disliked`, `super_liked`, or `null`. - **Watchlist**: whether the title is saved to the watchlist. - **Watch progress & completion**: whether the profile has started (`watched`) or finished (`completed`) the title, total `plays`, watched `episodes` and `completedSeasons` for TV shows, and `playback` — either the live resume position (`status: \"in_progress\"`) or the queued next aired episode (`status: \"up_next\"`). - **Providers** *(optional)*: pass `providers=true` to include streaming availability filtered to the account\'s chosen services.  **Title opens & recommendations.** Calling `GET /profile/titles/{mediaId}` records that the viewer opened the title and directly affects the profile\'s recommendations. Only call it when the title screen actually opens — prefetching or calling it on hover/focus registers every loaded tile similarly to the viewer liking the title and will skew their recommendations. Every state write (`setRating`, `clearRating`, `addToWatchlist`, `removeFromWatchlist`, `markWatched`, `markUnwatched`) returns the updated `TitleState`, so you don\'t need to refetch this endpoint after a change.  **Auth tier:** session — send your session token in `Authorization: Bearer`. 
      * Get the active profile\'s state for a title
      */
     async getTitleState(mediaId: string, providers?: boolean, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<TitleState> {
@@ -1547,7 +1631,97 @@ export class DiscovrApi extends runtime.BaseAPI {
     }
 
     /**
-     * Takes a movie, a TV show, a season, or an episode back to unwatched in one atomic call.  It removes the watched state for that scope and clears any in-progress Continue Watching position inside it. Calling it for a title that isn\'t watched changes nothing and still succeeds, so it\'s safe to retry.  For TV shows, `season` and `episode` choose how much to undo:  - Omit both to undo **the whole show**, every season. - Pass `season` to undo **that season**. - Pass `season` and `episode` to undo **that episode**.  Returns the title\'s updated `TitleState`, so you don\'t need to refetch `getTitleState`.  **Auth tier:** session — send your session token in `Authorization: Bearer`. 
+     * Returns the catalog of genre pages for a media type in stable order.  Each tile carries a permanent `page_id` you can open with `GET /pages/{pageId}` (or pass the tile directly to `getPage(tile)` in the SDK) without loading Home first — useful for deep links, widgets, shortcuts, or Apple TV Top Shelf modes.  Because a genre page differs by media type (\"Romance\" under Movies is distinct from \"Romance\" under Series), pass `mediaType` to choose the catalog. Items carry no profile-bound `ref`.  **Auth tier:** identity — send your refresh token in `Authorization: Bearer`. Works before a profile is selected. 
+     * List genre pages
+     */
+    async listGenrePagesRaw(requestParameters: ListGenrePagesRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<GenrePagesResponse>> {
+        const queryParameters: any = {};
+
+        if (requestParameters['mediaType'] != null) {
+            queryParameters['mediaType'] = requestParameters['mediaType'];
+        }
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        if (this.configuration && this.configuration.accessToken) {
+            const token = this.configuration.accessToken;
+            const tokenString = await token("BearerAuth", []);
+
+            if (tokenString) {
+                headerParameters["Authorization"] = `Bearer ${tokenString}`;
+            }
+        }
+
+        let urlPath = `/pages/genres`;
+
+        const response = await this.request({
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        }, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => GenrePagesResponseFromJSON(jsonValue));
+    }
+
+    /**
+     * Returns the catalog of genre pages for a media type in stable order.  Each tile carries a permanent `page_id` you can open with `GET /pages/{pageId}` (or pass the tile directly to `getPage(tile)` in the SDK) without loading Home first — useful for deep links, widgets, shortcuts, or Apple TV Top Shelf modes.  Because a genre page differs by media type (\"Romance\" under Movies is distinct from \"Romance\" under Series), pass `mediaType` to choose the catalog. Items carry no profile-bound `ref`.  **Auth tier:** identity — send your refresh token in `Authorization: Bearer`. Works before a profile is selected. 
+     * List genre pages
+     */
+    async listGenrePages(mediaType?: ListGenrePagesMediaTypeEnum, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<GenrePagesResponse> {
+        const response = await this.listGenrePagesRaw({ mediaType: mediaType }, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Returns streaming-service pages for the signed-in account\'s saved providers, in saved order.  Each tile carries a permanent `page_id` you can open with `GET /pages/{pageId}` (or pass the tile directly to `getPage(tile)` in the SDK) and square logo URLs in `paths`. Returns an empty `items` array when the account has no saved streaming services.  **Auth tier:** identity — send your refresh token in `Authorization: Bearer`. Works before a profile is selected. 
+     * List provider pages
+     */
+    async listProviderPagesRaw(requestParameters: ListProviderPagesRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<ProviderPagesResponse>> {
+        const queryParameters: any = {};
+
+        if (requestParameters['mediaType'] != null) {
+            queryParameters['mediaType'] = requestParameters['mediaType'];
+        }
+
+        if (requestParameters['limit'] != null) {
+            queryParameters['limit'] = requestParameters['limit'];
+        }
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        if (this.configuration && this.configuration.accessToken) {
+            const token = this.configuration.accessToken;
+            const tokenString = await token("BearerAuth", []);
+
+            if (tokenString) {
+                headerParameters["Authorization"] = `Bearer ${tokenString}`;
+            }
+        }
+
+        let urlPath = `/pages/providers`;
+
+        const response = await this.request({
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        }, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => ProviderPagesResponseFromJSON(jsonValue));
+    }
+
+    /**
+     * Returns streaming-service pages for the signed-in account\'s saved providers, in saved order.  Each tile carries a permanent `page_id` you can open with `GET /pages/{pageId}` (or pass the tile directly to `getPage(tile)` in the SDK) and square logo URLs in `paths`. Returns an empty `items` array when the account has no saved streaming services.  **Auth tier:** identity — send your refresh token in `Authorization: Bearer`. Works before a profile is selected. 
+     * List provider pages
+     */
+    async listProviderPages(mediaType?: ListProviderPagesMediaTypeEnum, limit?: number, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<ProviderPagesResponse> {
+        const response = await this.listProviderPagesRaw({ mediaType: mediaType, limit: limit }, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Takes a movie, a TV show, a season, or an episode back to unwatched in one atomic call.  It removes the watched state for that scope, clears any in-progress Continue Watching position inside it, and clears any `up_next` entry on a TV show. Calling it for a title that isn\'t watched changes nothing and still succeeds, so it\'s safe to retry.  For TV shows, `season` and `episode` choose how much to undo:  - Omit both to undo **the whole show**, every season. - Pass `season` to undo **that season**. - Pass `season` and `episode` to undo **that episode**.  Returns the title\'s updated `TitleState`, so you don\'t need to refetch `getTitleState`.  **Auth tier:** session — send your session token in `Authorization: Bearer`. 
      * Mark a title, season, or episode as unwatched
      */
     async markUnwatchedRaw(requestParameters: MarkUnwatchedRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<TitleState>> {
@@ -1593,7 +1767,7 @@ export class DiscovrApi extends runtime.BaseAPI {
     }
 
     /**
-     * Takes a movie, a TV show, a season, or an episode back to unwatched in one atomic call.  It removes the watched state for that scope and clears any in-progress Continue Watching position inside it. Calling it for a title that isn\'t watched changes nothing and still succeeds, so it\'s safe to retry.  For TV shows, `season` and `episode` choose how much to undo:  - Omit both to undo **the whole show**, every season. - Pass `season` to undo **that season**. - Pass `season` and `episode` to undo **that episode**.  Returns the title\'s updated `TitleState`, so you don\'t need to refetch `getTitleState`.  **Auth tier:** session — send your session token in `Authorization: Bearer`. 
+     * Takes a movie, a TV show, a season, or an episode back to unwatched in one atomic call.  It removes the watched state for that scope, clears any in-progress Continue Watching position inside it, and clears any `up_next` entry on a TV show. Calling it for a title that isn\'t watched changes nothing and still succeeds, so it\'s safe to retry.  For TV shows, `season` and `episode` choose how much to undo:  - Omit both to undo **the whole show**, every season. - Pass `season` to undo **that season**. - Pass `season` and `episode` to undo **that episode**.  Returns the title\'s updated `TitleState`, so you don\'t need to refetch `getTitleState`.  **Auth tier:** session — send your session token in `Authorization: Bearer`. 
      * Mark a title, season, or episode as unwatched
      */
     async markUnwatched(mediaId: string, season?: number, episode?: number, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<TitleState> {
@@ -1602,7 +1776,7 @@ export class DiscovrApi extends runtime.BaseAPI {
     }
 
     /**
-     * Marks a movie, an entire TV show, a season, or a single episode as watched in one atomic call.  For TV shows, `season` and `episode` pick the scope:  - Omit both to mark **every aired episode** across all regular seasons (season 1 and up) as watched. Specials (season `0`) are excluded. - Pass `season` to mark every aired episode of **that season**. - Pass `season` and `episode` to mark **that episode**.  Any in-progress Continue Watching position within the marked scope is cleared automatically. Returns the title\'s updated `TitleState`, so you don\'t need to refetch `getTitleState`.  **Auth tier:** session — send your session token in `Authorization: Bearer`. 
+     * Marks a movie, an entire TV show, a season, or a single episode as watched in one atomic call.  For TV shows, `season` and `episode` pick the scope:  - Omit both to mark **every aired episode** across all regular seasons (season 1 and up) as watched. Specials (season `0`) are excluded. - Pass `season` to mark every aired episode of **that season**. - Pass `season` and `episode` to mark **that episode**.  Any Continue Watching entry (`in_progress` or `up_next`) within the marked scope is cleared automatically; manual marking does not create a new `up_next` entry. Returns the title\'s updated `TitleState`, so you don\'t need to refetch `getTitleState`.  **Auth tier:** session — send your session token in `Authorization: Bearer`. 
      * Mark a title, season, or episode as watched
      */
     async markWatchedRaw(requestParameters: MarkWatchedRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<TitleState>> {
@@ -1648,7 +1822,7 @@ export class DiscovrApi extends runtime.BaseAPI {
     }
 
     /**
-     * Marks a movie, an entire TV show, a season, or a single episode as watched in one atomic call.  For TV shows, `season` and `episode` pick the scope:  - Omit both to mark **every aired episode** across all regular seasons (season 1 and up) as watched. Specials (season `0`) are excluded. - Pass `season` to mark every aired episode of **that season**. - Pass `season` and `episode` to mark **that episode**.  Any in-progress Continue Watching position within the marked scope is cleared automatically. Returns the title\'s updated `TitleState`, so you don\'t need to refetch `getTitleState`.  **Auth tier:** session — send your session token in `Authorization: Bearer`. 
+     * Marks a movie, an entire TV show, a season, or a single episode as watched in one atomic call.  For TV shows, `season` and `episode` pick the scope:  - Omit both to mark **every aired episode** across all regular seasons (season 1 and up) as watched. Specials (season `0`) are excluded. - Pass `season` to mark every aired episode of **that season**. - Pass `season` and `episode` to mark **that episode**.  Any Continue Watching entry (`in_progress` or `up_next`) within the marked scope is cleared automatically; manual marking does not create a new `up_next` entry. Returns the title\'s updated `TitleState`, so you don\'t need to refetch `getTitleState`.  **Auth tier:** session — send your session token in `Authorization: Bearer`. 
      * Mark a title, season, or episode as watched
      */
     async markWatched(mediaId: string, season?: number, episode?: number, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<TitleState> {
@@ -1844,7 +2018,7 @@ export class DiscovrApi extends runtime.BaseAPI {
     }
 
     /**
-     * Scrobbling is Discovr\'s single-call way to track playback. One call updates live resume progress, watch history, completion, and the watchlist.  Send the viewer\'s real position when playback starts (not `0` when resuming), about every 30 seconds while watching, and right away on pause, resume, seek, and completion. Discovr handles the rest:  - The title stays in Continue Watching until the movie or episode crosses 80%. - Once progress reaches 20% or more, the title is automatically removed from the watchlist — for both movies and TV shows. - Once progress reaches 80% or more, the movie or episode is marked watched and leaves Continue Watching. Lower progress later (such as a rewind) moves the live position without undoing completion — use `markUnwatched` to undo a watch. - For TV shows, include `season` and `episode` in `tv`. When an episode crosses 80%, the response includes `completedSeasons` listing every season now fully watched.  **Auth tier:** session — send your session token in `Authorization: Bearer`. 
+     * Scrobbling is Discovr\'s single-call way to track playback. One call updates live resume progress, watch history, completion, and the watchlist.  Send the viewer\'s real position when playback starts (not `0` when resuming), about every 30 seconds while watching, and right away on pause, resume, seek, and completion. Discovr handles the rest:  - While progress is below 80%, the title stays in Continue Watching with `status: \"in_progress\"`. - Once progress reaches 20% or more, the title is automatically removed from the watchlist — for both movies and TV shows. - Once progress reaches 80% or more, the movie or episode is marked watched. Movies leave Continue Watching; for TV shows, if another aired regular-season episode follows, the show advances to `status: \"up_next\"` (pointing at the next aired episode with `progress: 0` and a `reason`), otherwise it leaves Continue Watching. Lower progress later (such as a rewind) moves the live position without undoing completion — use `markUnwatched` to undo a watch. - For TV shows, include `season` and `episode` in `tv`. When an episode crosses 80%, the response includes `completedSeasons` listing every season now fully watched.  **Auth tier:** session — send your session token in `Authorization: Bearer`. 
      * Record playback progress
      */
     async scrobbleRaw(requestParameters: ScrobbleRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<ScrobbleResponse>> {
@@ -1892,7 +2066,7 @@ export class DiscovrApi extends runtime.BaseAPI {
     }
 
     /**
-     * Scrobbling is Discovr\'s single-call way to track playback. One call updates live resume progress, watch history, completion, and the watchlist.  Send the viewer\'s real position when playback starts (not `0` when resuming), about every 30 seconds while watching, and right away on pause, resume, seek, and completion. Discovr handles the rest:  - The title stays in Continue Watching until the movie or episode crosses 80%. - Once progress reaches 20% or more, the title is automatically removed from the watchlist — for both movies and TV shows. - Once progress reaches 80% or more, the movie or episode is marked watched and leaves Continue Watching. Lower progress later (such as a rewind) moves the live position without undoing completion — use `markUnwatched` to undo a watch. - For TV shows, include `season` and `episode` in `tv`. When an episode crosses 80%, the response includes `completedSeasons` listing every season now fully watched.  **Auth tier:** session — send your session token in `Authorization: Bearer`. 
+     * Scrobbling is Discovr\'s single-call way to track playback. One call updates live resume progress, watch history, completion, and the watchlist.  Send the viewer\'s real position when playback starts (not `0` when resuming), about every 30 seconds while watching, and right away on pause, resume, seek, and completion. Discovr handles the rest:  - While progress is below 80%, the title stays in Continue Watching with `status: \"in_progress\"`. - Once progress reaches 20% or more, the title is automatically removed from the watchlist — for both movies and TV shows. - Once progress reaches 80% or more, the movie or episode is marked watched. Movies leave Continue Watching; for TV shows, if another aired regular-season episode follows, the show advances to `status: \"up_next\"` (pointing at the next aired episode with `progress: 0` and a `reason`), otherwise it leaves Continue Watching. Lower progress later (such as a rewind) moves the live position without undoing completion — use `markUnwatched` to undo a watch. - For TV shows, include `season` and `episode` in `tv`. When an episode crosses 80%, the response includes `completedSeasons` listing every season now fully watched.  **Auth tier:** session — send your session token in `Authorization: Bearer`. 
      * Record playback progress
      */
     async scrobble(mediaId: string, scrobbleProgressBody: ScrobbleProgressBody, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<ScrobbleResponse> {
@@ -2219,6 +2393,18 @@ const AuthorizeClientWebPlatformEnum = {
     Tv: 'tv'
 } as const;
 type AuthorizeClientWebPlatformEnum = typeof AuthorizeClientWebPlatformEnum[keyof typeof AuthorizeClientWebPlatformEnum];
+const ListGenrePagesMediaTypeEnum = {
+    Movie: 'movie',
+    Tv: 'tv',
+    All: 'all'
+} as const;
+type ListGenrePagesMediaTypeEnum = typeof ListGenrePagesMediaTypeEnum[keyof typeof ListGenrePagesMediaTypeEnum];
+const ListProviderPagesMediaTypeEnum = {
+    Movie: 'movie',
+    Tv: 'tv',
+    All: 'all'
+} as const;
+type ListProviderPagesMediaTypeEnum = typeof ListProviderPagesMediaTypeEnum[keyof typeof ListProviderPagesMediaTypeEnum];
 const RequestDeviceCodeFormatEnum = {
     Json: 'json',
     Image: 'image'

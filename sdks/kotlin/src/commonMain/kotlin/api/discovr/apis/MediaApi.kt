@@ -21,6 +21,7 @@ import api.discovr.models.MediaResponse
 import api.discovr.models.RateLimitedError
 import api.discovr.models.SeasonDetailsResponse
 import api.discovr.models.SimilarResponse
+import api.discovr.models.SkipSegmentsResponse
 
 import api.discovr.infrastructure.*
 import io.ktor.client.HttpClient
@@ -82,7 +83,7 @@ open class MediaApi : ApiClient {
 
     /**
      * Get media assets
-     * Returns the best-available poster, backdrop, logo, and trailer for a title — one resolved URL per asset type. Uses English/language-neutral preference for images, and picks the best official trailer when one is available.  Row items already carry &#x60;logo_path&#x60; and &#x60;trailer&#x60; when they are served, so you only need this for a title you reached some other way, such as search.  **Auth tier:** session — send your session token in &#x60;Authorization: Bearer&#x60;. The response is generic catalog metadata, but the call needs a profile: the title you open is attributed to it. 
+     * Returns the best-available poster, backdrop and logo for a title (one resolved image per type, preferring English or language-neutral images), and its videos.  Row and hero items already carry &#x60;logo_path&#x60; and &#x60;videos&#x60; when they are served, so you only need this for a title you reached some other way, such as search.  **Auth tier:** session — send your session token in &#x60;Authorization: Bearer&#x60;. The response is generic catalog metadata, but the call needs a profile: the title you open is attributed to it. 
      * @param mediaId The unique identifier of the media item. Use &#x60;MV_&lt;id&gt;&#x60; for movies or &#x60;TV_&lt;id&gt;&#x60; for TV shows (e.g., &#x60;MV_550&#x60;, &#x60;TV_1396&#x60;).  Also accepts an item&#39;s &#x60;ref&#x60; in place of the id. Prefer the &#x60;ref&#x60; when you have one — it resolves to the same title and sharpens the user&#39;s recommendations. 
      * @return MediaAssetsResponse
      */
@@ -100,6 +101,45 @@ open class MediaApi : ApiClient {
         val localVariableConfig = RequestConfig<kotlin.Any?>(
             RequestMethod.GET,
             "/media/{mediaId}/assets".replace("{" + "mediaId" + "}", "$mediaId"),
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = true,
+        )
+
+        return request(
+            localVariableConfig,
+            localVariableBody,
+            localVariableAuthNames
+        ).wrap()
+    }
+
+
+    /**
+     * Get skip segments
+     * Returns timestamped skip markers (intro, recap, outro/credits, preview, and post-credits) for a TV episode or movie so your player can offer Skip buttons or trigger Next Episode prompts.  For TV shows (&#x60;TV_&lt;id&gt;&#x60;), both &#x60;season&#x60; and &#x60;episode&#x60; are required. For movies (&#x60;MV_&lt;id&gt;&#x60;), omit both.  An empty &#x60;segments&#x60; array is a normal response when no markers are available for a title — hide skip controls rather than treating it as an error. Passing &#x60;durationMs&#x60; when your player knows the media duration improves timestamp accuracy across different cuts or releases.  **Auth tier:** session — send your session token in &#x60;Authorization: Bearer&#x60;. 
+     * @param mediaId The unique identifier of the media item. Use &#x60;MV_&lt;id&gt;&#x60; for movies or &#x60;TV_&lt;id&gt;&#x60; for TV shows (e.g., &#x60;MV_533535&#x60;, &#x60;TV_1396&#x60;).  Also accepts an item&#39;s &#x60;ref&#x60; in place of the id. Prefer the &#x60;ref&#x60; when you have one — it resolves to the same title and sharpens the user&#39;s recommendations. 
+     * @param season Season number (0 for specials). Required for TV shows (&#x60;TV_*&#x60;); omit for movies (&#x60;MV_*&#x60;). (optional)
+     * @param episode Episode number within the season (starting at 1). Required for TV shows (&#x60;TV_*&#x60;); omit for movies (&#x60;MV_*&#x60;). (optional)
+     * @param durationMs Optional media duration in milliseconds as reported by the player, used to improve timestamp alignment across different cuts or releases. (optional)
+     * @return SkipSegmentsResponse
+     */
+    @Suppress("UNCHECKED_CAST")
+    open suspend fun getMediaSegments(mediaId: kotlin.String, season: kotlin.Int? = null, episode: kotlin.Int? = null, durationMs: kotlin.Int? = null): HttpResponse<SkipSegmentsResponse> {
+
+        val localVariableAuthNames = listOf<String>("BearerAuth")
+
+        val localVariableBody = 
+            io.ktor.client.utils.EmptyContent
+
+        val localVariableQuery = mutableMapOf<String, List<String>>()
+        season?.apply { localVariableQuery["season"] = listOf("$season") }
+        episode?.apply { localVariableQuery["episode"] = listOf("$episode") }
+        durationMs?.apply { localVariableQuery["durationMs"] = listOf("$durationMs") }
+        val localVariableHeaders = mutableMapOf<String, String>()
+
+        val localVariableConfig = RequestConfig<kotlin.Any?>(
+            RequestMethod.GET,
+            "/media/{mediaId}/segments".replace("{" + "mediaId" + "}", "$mediaId"),
             query = localVariableQuery,
             headers = localVariableHeaders,
             requiresAuthentication = true,

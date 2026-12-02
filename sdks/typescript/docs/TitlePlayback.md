@@ -1,15 +1,17 @@
 
 # TitlePlayback
 
-The active profile\'s live resume position for an in-progress title.
+The active profile\'s Continue Watching state for a title — either a live resume position (`in_progress`) or the next aired episode of a TV series (`up_next`).
 
 ## Properties
 
 Name | Type
 ------------ | -------------
+`status` | [PlaybackStatus](PlaybackStatus.md)
 `progress` | number
 `season` | number
 `episode` | number
+`reason` | string
 `updatedAt` | Date
 
 ## Example
@@ -19,9 +21,11 @@ import type { TitlePlayback } from 'discovr'
 
 // TODO: Update the object below with actual values
 const example = {
+  "status": null,
   "progress": 45.5,
   "season": 2,
   "episode": 5,
+  "reason": next_episode,
   "updatedAt": 2026-01-15T20:00:00.000Z,
 } satisfies TitlePlayback
 

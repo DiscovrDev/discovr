@@ -31,22 +31,11 @@ A title in a row or the hero, with display metadata. The hero is a placement, no
 | rating            | `number`            | No       | Average viewer rating out of 10, to one decimal. Absent until a title has votes.                                                                                                                                                                                                                                                                                                               |
 | genres            | `string[]`          | No       | Genre names, most relevant first. Absent when none are known.                                                                                                                                                                                                                                                                                                                                  |
 | logo_path         | `object`            | No       | Title logo image URLs (English preferred) keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`). `null` when the title has no logo. Always present on `hero` items. On row items it is added when the items are served, and is absent only if the catalogue couldn't be reached for that title; fetch the row's items again to fill it in. |
-| trailer           | `object`            | No       | The best trailer for the title, picked the same way as `getMediaAssets`. `null` when it has none. Added to row items when they are served; absent under the same conditions as `logo_path`.                                                                                                                                                                                                    |
+| videos            | `MediaVideo[]`      | No       | The title's videos, as `getMediaAssets` returns them. Added to row and hero items when they are served, and absent only if the catalogue couldn't be reached for that title.                                                                                                                                                                                                                   |
 | runtime           | `integer`           | No       | Running time in minutes. Movies only, and absent when the catalogue has none. Added to row items when they are served.                                                                                                                                                                                                                                                                         |
 | number_of_seasons | `integer`           | No       | How many seasons the show has. TV only, and absent when the catalogue has none. Added to row items when they are served.                                                                                                                                                                                                                                                                       |
 | type              | `"media"`           | Yes      | Discriminator field indicating this is a media item                                                                                                                                                                                                                                                                                                                                            |
 | ref               | `string`            | No       | This item's `id` with the place it was shown attached. Prefer it wherever you'd pass this item's `id` onward — opening its detail screen, adding it to a list, scrobbling it. It works exactly like the `id` and sharpens the user's recommendations. Use it for the profile it was returned to; for anything you share, use the `id`. A bare `id` always works; `ref` is never required.      |
-
-## MediaItemTrailer
-
-<a id="mediaitemtrailer" />
-
-The best trailer or clip for a title.
-
-| Property | Type     | Required | Description               |
-| -------- | -------- | -------- | ------------------------- |
-| key      | `string` | Yes      | YouTube video identifier. |
-| url      | `string` | Yes      | Full YouTube watch URL.   |
 
 ## MediaItemType
 
@@ -55,6 +44,58 @@ The best trailer or clip for a title.
 Discriminator value indicating a media item
 
 Allowed values: `"media"`
+
+## MediaVideo
+
+<a id="mediavideo" />
+
+One of a title's videos (a trailer, teaser, clip, featurette and so on), as the catalogue lists it. It's a link to the video on its site, not a video file.
+
+| Property     | Type      | Required | Description                                                                                                                                                               |
+| ------------ | --------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| id           | `string`  | Yes      | The video's catalogue id.                                                                                                                                                 |
+| key          | `string`  | Yes      | The video's id on its site. For YouTube, the part after `watch?v=`.                                                                                                       |
+| name         | `string`  | Yes      | The video's title.                                                                                                                                                        |
+| site         | `string`  | Yes      | Where the video is hosted, such as `YouTube` or `Vimeo`. Other values may appear.                                                                                         |
+| type         | `string`  | Yes      | What kind of video it is, such as `Trailer`, `Teaser`, `Clip`, `Featurette`, `Behind the Scenes` or `Bloopers`. Other values may appear, so treat unknown ones as extras. |
+| url          | `string`  | Yes      | The video's watch page. `null` for a site other than YouTube or Vimeo.                                                                                                    |
+| official     | `boolean` | Yes      | Whether the video was published by the title's studio or network.                                                                                                         |
+| size         | `integer` | Yes      | The video's highest resolution, in lines, such as `1080` or `2160`.                                                                                                       |
+| iso_639_1    | `string`  | Yes      | The video's language (ISO 639-1).                                                                                                                                         |
+| iso_3166_1   | `string`  | Yes      | The country the video was released for (ISO 3166-1).                                                                                                                      |
+| published_at | `string`  | Yes      | When the video was published.                                                                                                                                             |
+
+## NavigationItem
+
+<a id="navigationitem" />
+
+A tile that drills into another page rather than opening a title — a genre, a decade, a curated collection.
+
+| Property        | Type           | Required | Description                                                                                                                                                                                                                                                                                             |
+| --------------- | -------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| id              | `string`       | Yes      | Unique identifier for the navigation item                                                                                                                                                                                                                                                               |
+| title           | `string`       | Yes      | Title of the navigation item                                                                                                                                                                                                                                                                            |
+| vertical_path   | `object`       | No       | Vertical tile image URLs keyed by size: `original` (800×1200) and `thumbnail` (400×600), pre-rendered at build time.                                                                                                                                                                                    |
+| horizontal_path | `object`       | No       | Horizontal tile image URLs keyed by size: `original` (1080×608) and `thumbnail` (540×304), pre-rendered at build time.                                                                                                                                                                                  |
+| page_id         | `string`       | Yes      | ID of the page this navigation item links to                                                                                                                                                                                                                                                            |
+| ref             | `string`       | No       | This tile's `page_id` with the place it was shown attached. Prefer it over `page_id` when opening the page this tile links to. It resolves to the same page and sharpens the user's recommendations. Use it for the profile it was returned to. A bare `page_id` always works; `ref` is never required. |
+| type            | `"navigation"` | Yes      | Discriminator field indicating this is a navigation item                                                                                                                                                                                                                                                |
+
+## NavigationItemType
+
+<a id="navigationitemtype" />
+
+Discriminator value indicating a navigation item
+
+Allowed values: `"navigation"`
+
+## PlaybackStatus
+
+<a id="playbackstatus" />
+
+Whether the title is currently mid-watch (`in_progress`) or queued at the next aired episode of a TV series (`up_next`).
+
+Allowed values: `"in_progress"`, `"up_next"`
 
 ## ProviderInfo
 
@@ -69,6 +110,29 @@ A streaming service and the regions where this title is available on it.
 | logos    | `object` | Yes      | Square logo images at various sizes, keyed by pixel dimension.                                 |
 | regions  | `object` | Yes      | Regions where this provider has the title available, keyed by ISO 3166-1 alpha-2 country code. |
 
+## ProviderItem
+
+<a id="provideritem" />
+
+A tile for a streaming service, drilling into what's available on it.
+
+| Property | Type         | Required | Description                                                                                                                                                                                                                                                                                             |
+| -------- | ------------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| id       | `string`     | Yes      | Unique identifier for the provider item                                                                                                                                                                                                                                                                 |
+| title    | `string`     | Yes      | Title of the provider (streaming service name)                                                                                                                                                                                                                                                          |
+| page_id  | `string`     | Yes      | ID of the page this provider item links to                                                                                                                                                                                                                                                              |
+| ref      | `string`     | No       | This tile's `page_id` with the place it was shown attached. Prefer it over `page_id` when opening the page this tile links to. It resolves to the same page and sharpens the user's recommendations. Use it for the profile it was returned to. A bare `page_id` always works; `ref` is never required. |
+| type     | `"provider"` | Yes      | Discriminator field indicating this is a provider item                                                                                                                                                                                                                                                  |
+| paths    | `object`     | Yes      | Square Logo URLs in various resolutions (keys are resolution IDs like "60", "100", "512", "1024")                                                                                                                                                                                                       |
+
+## ProviderItemType
+
+<a id="provideritemtype" />
+
+Discriminator value indicating a provider item
+
+Allowed values: `"provider"`
+
 ## Rating
 
 <a id="rating" />
@@ -81,14 +145,16 @@ Allowed values: `"liked"`, `"disliked"`, `"super_liked"`
 
 <a id="titleplayback" />
 
-The active profile's live resume position for an in-progress title.
+The active profile's Continue Watching state for a title — either a live resume position (`in_progress`) or the next aired episode of a TV series (`up_next`).
 
-| Property  | Type      | Required | Description                                                                  |
-| --------- | --------- | -------- | ---------------------------------------------------------------------------- |
-| progress  | `number`  | No       | How far through the movie or episode the viewer is, as a percentage (0–100). |
-| season    | `integer` | No       | Season number of the episode currently being watched (TV shows only).        |
-| episode   | `integer` | No       | Episode number currently being watched (TV shows only).                      |
-| updatedAt | `string`  | Yes      | When this position was last recorded.                                        |
+| Property  | Type                           | Required | Description                                                                                                                                                                                                                                                        |
+| --------- | ------------------------------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| status    | `"in_progress"` \| `"up_next"` | Yes      |                                                                                                                                                                                                                                                                    |
+| progress  | `number`                       | No       | How far through the movie or episode the viewer is, as a percentage (0–100). `0` for `up_next` items.                                                                                                                                                              |
+| season    | `integer`                      | No       | Season number of the active or up-next episode (TV shows only).                                                                                                                                                                                                    |
+| episode   | `integer`                      | No       | Episode number of the active or up-next episode (TV shows only).                                                                                                                                                                                                   |
+| reason    | `string`                       | No       | Present when `status` is `"up_next"` to explain why the episode is queued — for example `"next_episode"` (next episode in the same season) or `"next_season"` (first episode of the next season). Treat this as an open string and tolerate unknown future values. |
+| updatedAt | `string`                       | Yes      | When this state was last updated.                                                                                                                                                                                                                                  |
 
 ## TitleState
 
@@ -96,16 +162,16 @@ The active profile's live resume position for an in-progress title.
 
 The active profile's complete state for a title — returned by `getTitleState` and by every title state write.
 
-| Property         | Type                                         | Required | Description                                                                                                                                                      |
-| ---------------- | -------------------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| mediaId          | `string`                                     | Yes      | The title's media ID (`MV_&lt;id&gt;` or `TV_&lt;id&gt;`).                                                                                                       |
-| mediaType        | `"movie"` \| `"tv"`                          | Yes      | Whether this title is a movie or a TV show.                                                                                                                      |
-| rating           | `"liked"` \| `"disliked"` \| `"super_liked"` | No       | The profile's rating (`liked`, `disliked`, `super_liked`), or `null` if unrated.                                                                                 |
-| watchlist        | `boolean`                                    | Yes      | Whether the title is on the profile's watchlist.                                                                                                                 |
-| watched          | `boolean`                                    | Yes      | Whether the profile has played any of this title, even briefly. Use `completed` for a "Watched" checkmark.                                                       |
-| completed        | `boolean`                                    | Yes      | Whether the profile has finished the title (≥ 80% for a movie; every aired episode of every regular season for a TV show; specials excluded).                    |
-| completedSeasons | `integer[]`                                  | No       | TV shows only — regular season numbers (1 and up) whose aired episodes are all watched.                                                                          |
-| episodes         | `object`                                     | No       | TV shows only — map from season number (as string) to sorted watched episode numbers.                                                                            |
-| plays            | `integer`                                    | Yes      | Number of completed plays (of the movie or of episodes).                                                                                                         |
-| playback         | `object`                                     | No       | Live resume position if the viewer is currently mid-watch, or `null` otherwise.                                                                                  |
-| providers        | `ProviderInfo[]`                             | No       | Streaming services where this title is available, filtered to the account's selected providers. Present only when `providers=true` is passed to `getTitleState`. |
+| Property         | Type                                         | Required | Description                                                                                                                                                                       |
+| ---------------- | -------------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| mediaId          | `string`                                     | Yes      | The title's media ID (`MV_&lt;id&gt;` or `TV_&lt;id&gt;`).                                                                                                                        |
+| mediaType        | `"movie"` \| `"tv"`                          | Yes      | Whether this title is a movie or a TV show.                                                                                                                                       |
+| rating           | `"liked"` \| `"disliked"` \| `"super_liked"` | No       | The profile's rating (`liked`, `disliked`, `super_liked`), or `null` if unrated.                                                                                                  |
+| watchlist        | `boolean`                                    | Yes      | Whether the title is on the profile's watchlist.                                                                                                                                  |
+| watched          | `boolean`                                    | Yes      | Whether the profile has played any of this title, even briefly. Use `completed` for a "Watched" checkmark.                                                                        |
+| completed        | `boolean`                                    | Yes      | Whether the profile has finished the title (≥ 80% for a movie; every aired episode of every regular season for a TV show; specials excluded).                                     |
+| completedSeasons | `integer[]`                                  | No       | TV shows only — regular season numbers (1 and up) whose aired episodes are all watched.                                                                                           |
+| episodes         | `object`                                     | No       | TV shows only — map from season number (as string) to sorted watched episode numbers.                                                                                             |
+| plays            | `integer`                                    | Yes      | Number of completed plays (of the movie or of episodes).                                                                                                                          |
+| playback         | `object`                                     | No       | The active profile's Continue Watching state for this title — either a live resume position (`in_progress`) or the queued next aired TV episode (`up_next`), or `null` otherwise. |
+| providers        | `ProviderInfo[]`                             | No       | Streaming services where this title is available, filtered to the account's selected providers. Present only when `providers=true` is passed to `getTitleState`.                  |

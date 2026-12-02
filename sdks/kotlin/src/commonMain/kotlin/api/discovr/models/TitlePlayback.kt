@@ -15,35 +15,43 @@
 
 package api.discovr.models
 
+import api.discovr.models.PlaybackStatus
 
 import kotlinx.serialization.*
 import kotlinx.serialization.descriptors.*
 import kotlinx.serialization.encoding.*
 
 /**
- * The active profile's live resume position for an in-progress title.
+ * The active profile's Continue Watching state for a title — either a live resume position (`in_progress`) or the next aired episode of a TV series (`up_next`).
  *
- * @param updatedAt When this position was last recorded.
- * @param progress How far through the movie or episode the viewer is, as a percentage (0–100).
- * @param season Season number of the episode currently being watched (TV shows only).
- * @param episode Episode number currently being watched (TV shows only).
+ * @param status 
+ * @param updatedAt When this state was last updated.
+ * @param progress How far through the movie or episode the viewer is, as a percentage (0–100). `0` for `up_next` items.
+ * @param season Season number of the active or up-next episode (TV shows only).
+ * @param episode Episode number of the active or up-next episode (TV shows only).
+ * @param reason Present when `status` is `\"up_next\"` to explain why the episode is queued — for example `\"next_episode\"` (next episode in the same season) or `\"next_season\"` (first episode of the next season). Treat this as an open string and tolerate unknown future values. 
  */
 @Serializable
 
 @SerialName(value = "media")
 data class TitlePlayback (
 
-    /* When this position was last recorded. */
+    @SerialName(value = "status") @Required val status: PlaybackStatus,
+
+    /* When this state was last updated. */
     @SerialName(value = "updatedAt") @Required val updatedAt: kotlin.time.Instant,
 
-    /* How far through the movie or episode the viewer is, as a percentage (0–100). */
+    /* How far through the movie or episode the viewer is, as a percentage (0–100). `0` for `up_next` items. */
     @SerialName(value = "progress") val progress: kotlin.Double? = null,
 
-    /* Season number of the episode currently being watched (TV shows only). */
+    /* Season number of the active or up-next episode (TV shows only). */
     @SerialName(value = "season") val season: kotlin.Int? = null,
 
-    /* Episode number currently being watched (TV shows only). */
-    @SerialName(value = "episode") val episode: kotlin.Int? = null
+    /* Episode number of the active or up-next episode (TV shows only). */
+    @SerialName(value = "episode") val episode: kotlin.Int? = null,
+
+    /* Present when `status` is `\"up_next\"` to explain why the episode is queued — for example `\"next_episode\"` (next episode in the same season) or `\"next_season\"` (first episode of the next season). Treat this as an open string and tolerate unknown future values.  */
+    @SerialName(value = "reason") val reason: kotlin.String? = null
 
 ) {
 

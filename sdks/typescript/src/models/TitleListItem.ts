@@ -59,13 +59,19 @@ export interface TitleListItem {
      * @type {{ [key: string]: string; }}
      * @memberof TitleListItem
      */
-    posterPath: { [key: string]: string; };
+    posterPath: { [key: string]: string; } | null;
     /**
      * Backdrop image URLs keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`).
      * @type {{ [key: string]: string; }}
      * @memberof TitleListItem
      */
-    backdropPath: { [key: string]: string; };
+    backdropPath: { [key: string]: string; } | null;
+    /**
+     * Title logo image URLs (English preferred) keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`). `null` when the title has no logo, or the catalogue couldn't be reached.
+     * @type {{ [key: string]: string; }}
+     * @memberof TitleListItem
+     */
+    logoPath?: { [key: string]: string; } | null;
     /**
      * 
      * @type {Rating}
@@ -157,6 +163,7 @@ export function TitleListItemFromJSONTyped(json: any, ignoreDiscriminator: boole
         'title': json['title'],
         'posterPath': json['poster_path'],
         'backdropPath': json['backdrop_path'],
+        'logoPath': json['logo_path'] == null ? undefined : json['logo_path'],
         'rating': json['rating'] == null ? undefined : RatingFromJSON(json['rating']),
         'watchlist': json['watchlist'],
         'updatedAt': (new Date(json['updatedAt'])),
@@ -185,6 +192,7 @@ export function TitleListItemToJSONTyped(value?: TitleListItem | null, ignoreDis
         'title': value['title'],
         'poster_path': value['posterPath'],
         'backdrop_path': value['backdropPath'],
+        'logo_path': value['logoPath'],
         'rating': RatingToJSON(value['rating']),
         'watchlist': value['watchlist'],
         'updatedAt': value['updatedAt'].toISOString(),

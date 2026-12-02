@@ -1,7 +1,7 @@
 
 # PlaybackListResponse
 
-Paginated list of items with live playback progress.
+Paginated list of Continue Watching items (`in_progress` and `up_next`), ordered most recently updated first.
 
 ## Properties
 

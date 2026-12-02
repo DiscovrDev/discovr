@@ -50,6 +50,7 @@ import type {
 	SeasonDetailsResponse,
 	SeasonState,
 	SimilarResponse,
+	SkipSegmentsResponse,
 	SuccessMessage,
 	TitleState,
 } from "./models/index";
@@ -131,6 +132,8 @@ export class DiscovrClient extends _DiscovrClientBase {
 		this._cache = new _DiscovrCache({
 			enabled: config.cache ?? true,
 			retryScope: () => (this._auth.isSignedIn() ? this._auth.getActiveProfileId() : null),
+			currentSnapshot: () => this._auth._getSnapshotId(),
+			ensureSessionFresh: () => this._auth._ensureFreshSnapshot(),
 		});
 
 		// Clear cached page data when the *recommendations* turn over, not on
@@ -244,6 +247,47 @@ export class DiscovrClient extends _DiscovrClientBase {
 		} finally {
 			this.selectingProfileDepth--;
 		}
+	}
+
+	/**
+	 * Clear the active profile and cached responses without signing out.
+	 * Use this when returning to a "Who's watching?" screen after a long break
+	 * or when switching viewers before a new profile is chosen.
+	 */
+	clearProfile(): void {
+		this._cache.clear(false);
+		this._auth.clearProfile();
+	}
+
+	/**
+	 * Check whether the active profile's session has expired and, if so, renew
+	 * it proactively (for example when an app returns to the foreground).
+	 *
+	 * Returns `false` with no network call when no profile is active or the
+	 * session is still fresh. When expired, renews the session, clears cached
+	 * page data and fires `onRecommendationsChanged` if recommendations turned
+	 * over, and returns `true` iff they did.
+	 */
+	async refreshSession(): Promise<boolean> {
+		const rotatedSnapshot = await this._auth._refreshSessionIfExpired();
+		if (rotatedSnapshot !== null) {
+			this._cache.clearForSnapshot(rotatedSnapshot, true);
+			return true;
+		}
+		return false;
+	}
+
+	/** Whether the active profile is persisted across launches. */
+	getRememberProfile(): boolean {
+		return this._auth.getRememberProfile();
+	}
+
+	/**
+	 * Change whether the active profile is persisted across launches and
+	 * immediately update stored credentials.
+	 */
+	setRememberProfile(enabled: boolean): void {
+		this._auth.setRememberProfile(enabled);
 	}
 
 	/** Revoke the current device's refresh token and clear local state. */
@@ -402,6 +446,24 @@ export class DiscovrClient extends _DiscovrClientBase {
 		options?: { bypassCache?: boolean },
 	): Promise<MediaAssetsResponse> {
 		return super.getMediaAssets(resolveTitleRef(media), options);
+	}
+
+	override getMediaSegments(
+		media: MediaIdOrItem,
+		options?: { season?: number; episode?: number; durationMs?: number; bypassCache?: boolean },
+	): Promise<SkipSegmentsResponse> {
+		let resolvedOptions = options;
+		if (
+			typeof media !== "string" &&
+			!("watchlist" in media) &&
+			options?.season === undefined &&
+			options?.episode === undefined &&
+			typeof media.season === "number" &&
+			typeof media.episode === "number"
+		) {
+			resolvedOptions = { ...options, season: media.season, episode: media.episode };
+		}
+		return super.getMediaSegments(resolveTitleRef(media), resolvedOptions);
 	}
 
 	override getSimilarRecommendations(

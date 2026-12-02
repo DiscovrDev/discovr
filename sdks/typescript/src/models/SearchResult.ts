@@ -92,13 +92,13 @@ export interface SearchResult {
      * @type {{ [key: string]: string; }}
      * @memberof SearchResult
      */
-    posterPath?: { [key: string]: string; };
+    posterPath?: { [key: string]: string; } | null;
     /**
      * Backdrop image URLs keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`). Absent for `person` results.
      * @type {{ [key: string]: string; }}
      * @memberof SearchResult
      */
-    backdropPath?: { [key: string]: string; };
+    backdropPath?: { [key: string]: string; } | null;
     /**
      * Release date for `movie` results, as `YYYY-MM-DD`, or `null` when unknown.
      * @type {Date}
@@ -134,7 +134,7 @@ export interface SearchResult {
      * @type {{ [key: string]: string; }}
      * @memberof SearchResult
      */
-    profilePath?: { [key: string]: string; };
+    profilePath?: { [key: string]: string; } | null;
     /**
      * The department this person is best known for, e.g. `Acting` or `Directing`.
      * @type {string}

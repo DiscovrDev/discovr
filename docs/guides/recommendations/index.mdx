@@ -64,8 +64,49 @@ Task {
 
 <Note>
 	It doesn't fire when you subscribe — it reports an event, not a state. A fresh subscriber won't be
-	told to refetch a page it has only just loaded.
+	told to refetch a page it has only just loaded. It's also demand-driven rather than timer-based:
+	the SDK notices a turnover on the next API call after the session expires, or when you call
+	[`refreshSession()`](/sdk-reference/authentication/refresh-session) on foreground resume.
 </Note>
+
+### Resuming from the background
+
+Mobile, TV, and browser-tab sessions can sit idle or suspended for hours. Because the SDK doesn't
+poll in the background, call [`refreshSession()`](/sdk-reference/authentication/refresh-session)
+when your app returns to the foreground. While the session is still live it returns `false`
+immediately with no network call; once expired, it renews the session, drops stale cached pages if
+recommendations moved, and fires [`onRecommendationsChanged`](/sdk-reference/authentication/on-recommendations-changed).
+
+{/* sample: recommendations-foreground-resume */}
+
+<CodeGroup>
+
+```typescript TypeScript
+// Call when your app returns to the foreground (or a browser tab wakes up).
+// No-op while the session is still live; renews only after expiry.
+const turnedOver = await client.refreshSession();
+if (turnedOver) {
+	markRecommendationsStale();
+}
+```
+
+```kotlin Kotlin
+// Call when your Activity or TV app returns to the foreground.
+// No-op while the session is still live; renews only after expiry.
+if (client.refreshSession()) {
+    markRecommendationsStale()
+}
+```
+
+```swift Swift
+// Call when scenePhase becomes .active.
+// No-op while the session is still live; renews only after expiry.
+if try await client.refreshSession() {
+    markRecommendationsStale()
+}
+```
+
+</CodeGroup>
 
 <Tip>
 	One consequence worth designing around: a screen that mounts *after* a turnover hears nothing
@@ -104,11 +145,11 @@ try {
 	return await client.getRows(pageId, { nextPageToken: token });
 } catch (err) {
 	if (err instanceof CursorExpiredError) {
-		// The recommendations turned over, so this token is done. The page ID is
-		// still good: reload the hero and the first rows, and replace what you
-		// were showing. Don't append them to the old list.
-		const [page, rows] = await Promise.all([client.getPage(pageId), client.getRows(pageId)]);
-		return { page, rows };
+		// The recommendations turned over, so this token is done. Flag the
+		// page stale and offer a refresh control rather than swapping rows
+		// mid-scroll; when the user triggers it, reload with getPage + getRows.
+		markRecommendationsStale();
+		return null;
 	}
 	throw err;
 }
@@ -118,11 +159,10 @@ try {
 try {
     client.getRows(pageId, nextPageToken = token)
 } catch (_: CursorExpiredError) {
-    // The recommendations turned over, so this token is done. The page ID is
-    // still good: reload the hero and the first rows, and replace what you
-    // were showing. Don't append them to the old list.
-    val page = client.getPage(pageId)
-    val rows = client.getRows(pageId)
+    // The recommendations turned over, so this token is done. Flag the
+    // page stale and offer a refresh control rather than swapping rows
+    // mid-scroll; when the user triggers it, reload with getPage + getRows.
+    markRecommendationsStale()
 }
 ```
 
@@ -130,11 +170,10 @@ try {
 do {
     _ = try await client.getRows(pageId: pageId, nextPageToken: token)
 } catch AuthError.cursorExpired {
-    // The recommendations turned over, so this token is done. The page ID is
-    // still good: reload the hero and the first rows, and replace what you
-    // were showing. Don't append them to the old list.
-    let page = try await client.getPage(pageId: pageId)
-    let rows = try await client.getRows(pageId: pageId)
+    // The recommendations turned over, so this token is done. Flag the
+    // page stale and offer a refresh control rather than swapping rows
+    // mid-scroll; when the user triggers it, reload with getPage + getRows.
+    markRecommendationsStale()
 }
 ```
 

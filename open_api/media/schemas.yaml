@@ -698,27 +698,74 @@ SimilarResponse:
       example: 100
   additionalProperties: false
 
-MediaAssetsTrailer:
+MediaVideo:
   type: object
   description: |
-    The best trailer or clip for this title, picked from the available videos — prefers official YouTube trailers, then teasers, then clips, then the first available video.
+    One of a title's videos (a trailer, teaser, clip, featurette and so on), as the catalogue lists it. It's a link to the video on its site, not a video file.
   required:
+    - id
     - key
+    - name
+    - site
+    - type
     - url
+    - official
+    - size
+    - iso_639_1
+    - iso_3166_1
+    - published_at
   properties:
+    id:
+      type: string
+      description: The video's catalogue id.
+      example: "5c9294240e0a267cd516835f"
     key:
       type: string
-      description: YouTube video identifier — append to `https://www.youtube.com/watch?v=` to play.
-      example: "6ZfuNTqbHE8"
-    url:
+      description: The video's id on its site. For YouTube, the part after `watch?v=`.
+      example: "qtRKdVHc-cE"
+    name:
       type: string
-      description: Full YouTube watch URL for this trailer.
-      example: "https://www.youtube.com/watch?v=6ZfuNTqbHE8"
+      description: The video's title.
+      example: "Official Trailer"
+    site:
+      type: string
+      description: Where the video is hosted, such as `YouTube` or `Vimeo`. Other values may appear.
+      example: "YouTube"
+    type:
+      type: string
+      description: What kind of video it is, such as `Trailer`, `Teaser`, `Clip`, `Featurette`, `Behind the Scenes` or `Bloopers`. Other values may appear, so treat unknown ones as extras.
+      example: "Trailer"
+    url:
+      type: [string, "null"]
+      format: uri
+      description: The video's watch page. `null` for a site other than YouTube or Vimeo.
+      example: "https://www.youtube.com/watch?v=qtRKdVHc-cE"
+    official:
+      type: boolean
+      description: Whether the video was published by the title's studio or network.
+      example: true
+    size:
+      type: [integer, "null"]
+      description: The video's highest resolution, in lines, such as `1080` or `2160`.
+      example: 1080
+    iso_639_1:
+      type: [string, "null"]
+      description: The video's language (ISO 639-1).
+      example: "en"
+    iso_3166_1:
+      type: [string, "null"]
+      description: The country the video was released for (ISO 3166-1).
+      example: "US"
+    published_at:
+      type: [string, "null"]
+      format: date-time
+      description: When the video was published.
+      example: "2014-10-02T19:20:22.000Z"
   additionalProperties: false
 
 MediaAssetsResponse:
   type: object
-  description: Best-available poster, backdrop, logo, and trailer for a title — one resolved URL per asset type.
+  description: Best-available poster, backdrop and logo for a title (one resolved image per type), and its videos.
   properties:
     poster:
       type: [object, "null"]
@@ -750,12 +797,13 @@ MediaAssetsResponse:
         w185: "https://cdn.example.com/w185/wwemzKWzjKYJFfCeiB57q3r4Bcm.png"
         w500: "https://cdn.example.com/w500/wwemzKWzjKYJFfCeiB57q3r4Bcm.png"
         original: "https://cdn.example.com/original/wwemzKWzjKYJFfCeiB57q3r4Bcm.png"
-    trailer:
-      anyOf:
-        - $ref: "#/MediaAssetsTrailer"
-        - type: "null"
+    videos:
+      type: array
+      maxItems: 20
       description: |
-        The best trailer or clip for this title, or `null` when no videos exist for this title.
+        The title's videos, in the catalogue's order (at most 20). Empty when it has none. The order isn't a ranking: pick the one you want by `type`, `official`, `iso_639_1` or `published_at`.
+      items:
+        $ref: "#/MediaVideo"
   additionalProperties: false
 
 SeasonDetailsResponse:
@@ -897,6 +945,10 @@ Episode:
       type: integer
       description: Episode number within the season.
       example: 1
+    absolute_number:
+      type: [integer, "null"]
+      description: Continuous episode number across the entire series, or `null` when unavailable.
+      example: 1
     name:
       type: string
       description: Episode title.
@@ -952,4 +1004,68 @@ Episode:
       description: Guest cast for this episode.
       items:
         $ref: "#/EpisodeGuestStar"
+  additionalProperties: false
+
+SkipSegmentType:
+  type: string
+  enum: [intro, recap, outro, preview, post_credits]
+  description: |
+    The kind of skippable playback section:
+    - `intro` — opening title sequence or theme song
+    - `recap` — "previously on..." summary before the episode starts
+    - `outro` — end credits sequence
+    - `preview` — "next time on..." teaser
+    - `post_credits` — mid- or post-credits scene
+
+SkipSegment:
+  type: object
+  description: A single timestamped skip marker for a playback session.
+  required:
+    - type
+    - start_ms
+    - end_ms
+  properties:
+    type:
+      $ref: "#/SkipSegmentType"
+    start_ms:
+      type: integer
+      minimum: 0
+      description: Start timestamp of the segment in milliseconds from the beginning of the media.
+      example: 82000
+    end_ms:
+      type: [integer, "null"]
+      minimum: 1
+      description: |
+        End timestamp of the segment in milliseconds, or `null` when the segment runs to the end of the file (common for end credits).
+      example: 145000
+  additionalProperties: false
+
+SkipSegmentsResponse:
+  type: object
+  description: Skip markers available for a TV episode or movie, ordered chronologically by `start_ms`.
+  required:
+    - media_id
+    - season
+    - episode
+    - segments
+  properties:
+    media_id:
+      type: string
+      description: Canonical identifier of the title (`TV_<id>` or `MV_<id>`).
+      example: "TV_1396"
+    season:
+      type: [integer, "null"]
+      minimum: 0
+      description: Season number for TV episodes, or `null` for movies.
+      example: 1
+    episode:
+      type: [integer, "null"]
+      minimum: 1
+      description: Episode number for TV episodes, or `null` for movies.
+      example: 2
+    segments:
+      type: array
+      description: Chronologically ordered skip markers for this title. Empty when no markers are available.
+      items:
+        $ref: "#/SkipSegment"
   additionalProperties: false

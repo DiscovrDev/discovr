@@ -13,8 +13,16 @@
  */
 
 import { mapValues } from '../runtime';
+import type { PlaybackStatus } from './PlaybackStatus';
+import {
+    PlaybackStatusFromJSON,
+    PlaybackStatusFromJSONTyped,
+    PlaybackStatusToJSON,
+    PlaybackStatusToJSONTyped,
+} from './PlaybackStatus';
+
 /**
- * A media item with live playback progress. `progress` is 0–100.
+ * A Continue Watching item — either mid-watch (`status: "in_progress"`, `progress` 0–100) or the next aired TV episode queued after finishing an episode (`status: "up_next"`, `progress: 0`).
  * @export
  * @interface PlaybackItem
  */
@@ -41,6 +49,12 @@ export interface PlaybackItem {
      */
     mediaType: PlaybackItemMediaTypeEnum;
     /**
+     * 
+     * @type {PlaybackStatus}
+     * @memberof PlaybackItem
+     */
+    status: PlaybackStatus;
+    /**
      * The title of the media.
      * @type {string}
      * @memberof PlaybackItem
@@ -51,19 +65,25 @@ export interface PlaybackItem {
      * @type {{ [key: string]: string; }}
      * @memberof PlaybackItem
      */
-    posterPath: { [key: string]: string; };
+    posterPath: { [key: string]: string; } | null;
     /**
      * Backdrop image URLs keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`).
      * @type {{ [key: string]: string; }}
      * @memberof PlaybackItem
      */
-    backdropPath: { [key: string]: string; };
+    backdropPath: { [key: string]: string; } | null;
+    /**
+     * Title logo image URLs (English preferred) keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`). `null` when the title has no logo, or the catalogue couldn't be reached.
+     * @type {{ [key: string]: string; }}
+     * @memberof PlaybackItem
+     */
+    logoPath?: { [key: string]: string; } | null;
     /**
      * Episode still image URLs keyed by width bucket. Only present for episode-level playback items.
      * @type {{ [key: string]: string; }}
      * @memberof PlaybackItem
      */
-    episodeImage?: { [key: string]: string; };
+    episodeImage?: { [key: string]: string; } | null;
     /**
      * The title of the episode (only present for episode-level playback items).
      * @type {string}
@@ -100,6 +120,13 @@ export interface PlaybackItem {
      * @memberof PlaybackItem
      */
     createdAt: Date;
+    /**
+     * Present on `up_next` items to explain why the episode is queued — for example `"next_episode"` (next episode in the same season) or `"next_season"` (first episode of the next season). Treat this as an open string and tolerate unknown future values.
+     * 
+     * @type {string}
+     * @memberof PlaybackItem
+     */
+    reason?: string;
 }
 
 
@@ -119,6 +146,7 @@ export type PlaybackItemMediaTypeEnum = typeof PlaybackItemMediaTypeEnum[keyof t
 export function instanceOfPlaybackItem(value: object): value is PlaybackItem {
     if (!('id' in value) || value['id'] === undefined) return false;
     if (!('mediaType' in value) || value['mediaType'] === undefined) return false;
+    if (!('status' in value) || value['status'] === undefined) return false;
     if (!('title' in value) || value['title'] === undefined) return false;
     if (!('posterPath' in value) || value['posterPath'] === undefined) return false;
     if (!('backdropPath' in value) || value['backdropPath'] === undefined) return false;
@@ -139,9 +167,11 @@ export function PlaybackItemFromJSONTyped(json: any, ignoreDiscriminator: boolea
         'id': json['id'],
         'ref': json['ref'] == null ? undefined : json['ref'],
         'mediaType': json['mediaType'],
+        'status': PlaybackStatusFromJSON(json['status']),
         'title': json['title'],
         'posterPath': json['poster_path'],
         'backdropPath': json['backdrop_path'],
+        'logoPath': json['logo_path'] == null ? undefined : json['logo_path'],
         'episodeImage': json['episode_image'] == null ? undefined : json['episode_image'],
         'episodeTitle': json['episode_title'] == null ? undefined : json['episode_title'],
         'progress': json['progress'] == null ? undefined : json['progress'],
@@ -149,6 +179,7 @@ export function PlaybackItemFromJSONTyped(json: any, ignoreDiscriminator: boolea
         'season': json['season'] == null ? undefined : json['season'],
         'episode': json['episode'] == null ? undefined : json['episode'],
         'createdAt': (new Date(json['createdAt'])),
+        'reason': json['reason'] == null ? undefined : json['reason'],
     };
 }
 
@@ -166,9 +197,11 @@ export function PlaybackItemToJSONTyped(value?: PlaybackItem | null, ignoreDiscr
         'id': value['id'],
         'ref': value['ref'],
         'mediaType': value['mediaType'],
+        'status': PlaybackStatusToJSON(value['status']),
         'title': value['title'],
         'poster_path': value['posterPath'],
         'backdrop_path': value['backdropPath'],
+        'logo_path': value['logoPath'],
         'episode_image': value['episodeImage'],
         'episode_title': value['episodeTitle'],
         'progress': value['progress'],
@@ -176,6 +209,7 @@ export function PlaybackItemToJSONTyped(value?: PlaybackItem | null, ignoreDiscr
         'season': value['season'],
         'episode': value['episode'],
         'createdAt': value['createdAt'].toISOString(),
+        'reason': value['reason'],
     };
 }
 

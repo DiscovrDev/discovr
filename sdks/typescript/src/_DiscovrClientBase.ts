@@ -11,6 +11,7 @@ import type {
   DeviceCodeResponse,
   EpisodeRef,
   FilterSpec,
+  GenrePagesResponse,
   GetProfilesResponse,
   GetRowItemsResponse,
   GetRowsResponse,
@@ -21,6 +22,7 @@ import type {
   PlaybackListResponse,
   Profile,
   ProfileImagesResponse,
+  ProviderPagesResponse,
   Rating,
   RefreshTokenResponse,
   Row,
@@ -31,6 +33,7 @@ import type {
   SessionTokenResponse,
   SignOutResponse,
   SimilarResponse,
+  SkipSegmentsResponse,
   SuccessMessage,
   TitleListResponse,
   TitleState
@@ -51,6 +54,20 @@ export abstract class _DiscovrClientBase {
 
   signOutSession(): Promise<SignOutResponse> {
     return this._auth.identityApi().signOutSession();
+  }
+
+  listGenrePages(options?: { mediaType?: string; bypassCache?: boolean }): Promise<GenrePagesResponse> {
+    return this._cache.wrap(
+      "listGenrePages",
+      { mediaType: options?.mediaType },
+      3600000,
+      options?.bypassCache,
+      () => this._auth.identityApi().listGenrePages(options?.mediaType as any),
+    );
+  }
+
+  listProviderPages(options?: { mediaType?: string; limit?: number }): Promise<ProviderPagesResponse> {
+    return this._auth.identityApi().listProviderPages(options?.mediaType as any, options?.limit);
   }
 
   getProfiles(options?: { bypassCache?: boolean }): Promise<GetProfilesResponse> {
@@ -100,6 +117,7 @@ export abstract class _DiscovrClientBase {
       undefined,
       options?.bypassCache,
       () => this._auth.sessionApi().createPage({ pageFilters: options?.pageFilters }),
+      true,
     );
   }
 
@@ -110,6 +128,7 @@ export abstract class _DiscovrClientBase {
       undefined,
       options?.bypassCache,
       () => this._auth.sessionApi().getPage(pageId),
+      true,
     );
   }
 
@@ -120,6 +139,7 @@ export abstract class _DiscovrClientBase {
       undefined,
       options?.bypassCache,
       () => this._auth.sessionApi().getRows(pageId, options?.nextPageToken, options?.limit),
+      true,
     );
   }
 
@@ -130,6 +150,7 @@ export abstract class _DiscovrClientBase {
       undefined,
       options?.bypassCache,
       () => this._auth.sessionApi().getRow(pageId, rowId),
+      true,
     );
   }
 
@@ -140,6 +161,7 @@ export abstract class _DiscovrClientBase {
       undefined,
       options?.bypassCache,
       () => this._auth.sessionApi().getRowItems(pageId, rowId, options?.nextPageToken, options?.limit),
+      true,
     );
   }
 
@@ -202,6 +224,7 @@ export abstract class _DiscovrClientBase {
       undefined,
       options?.bypassCache,
       () => this._auth.sessionApi().getMedia(mediaId),
+      true,
     );
   }
 
@@ -212,6 +235,18 @@ export abstract class _DiscovrClientBase {
       undefined,
       options?.bypassCache,
       () => this._auth.sessionApi().getMediaAssets(mediaId),
+      true,
+    );
+  }
+
+  getMediaSegments(mediaId: string, options?: { season?: number; episode?: number; durationMs?: number; bypassCache?: boolean }): Promise<SkipSegmentsResponse> {
+    return this._cache.wrap(
+      "getMediaSegments",
+      { mediaId, season: options?.season, episode: options?.episode, durationMs: options?.durationMs },
+      undefined,
+      options?.bypassCache,
+      () => this._auth.sessionApi().getMediaSegments(mediaId, options?.season, options?.episode, options?.durationMs),
+      true,
     );
   }
 
@@ -222,6 +257,7 @@ export abstract class _DiscovrClientBase {
       undefined,
       options?.bypassCache,
       () => this._auth.sessionApi().getSeasonDetails(mediaId, seasonNumber, options?.language),
+      true,
     );
   }
 
@@ -232,6 +268,7 @@ export abstract class _DiscovrClientBase {
       3600000,
       options?.bypassCache,
       () => this._auth.sessionApi().getSimilarRecommendations(mediaId, options?.language, options?.page),
+      true,
     );
   }
 
@@ -242,6 +279,7 @@ export abstract class _DiscovrClientBase {
       3600000,
       options?.bypassCache,
       () => this._auth.sessionApi().searchMedia(options?.query, options?.q, options?.page),
+      true,
     );
   }
 

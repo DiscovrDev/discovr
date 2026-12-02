@@ -103,6 +103,12 @@ public final class DiscovrClient: _DiscovrClientBase, @unchecked Sendable {
             enabled: cache,
             retryScope: { [weak auth] in
                 await auth?.activeRetryScope
+            },
+            ensureSessionFresh: { [weak auth] in
+                try await auth?.ensureFreshSnapshot()
+            },
+            currentSnapshot: { [weak auth] in
+                await auth?.currentSnapshotId
             }
         )
         super.init()
@@ -127,17 +133,18 @@ public final class DiscovrClient: _DiscovrClientBase, @unchecked Sendable {
             }
         }
 
-        // Wipe cached data without retrying if a forced sign-out occurs (e.g.
-        // expired/revoked refresh token during 401 recovery).
+        // Wipe cached data without retrying if a forced sign-out or profile clear occurs.
         let authStream = await _internalAuth.authStateStream()
         let initialSignedIn = await _internalAuth.isSignedIn
         authSignOutCacheTask = Task {
             var wasSignedIn = initialSignedIn
+            var lastProfileId = initialProfileId
             for await state in authStream {
-                if wasSignedIn && !state.signedIn {
+                if (wasSignedIn && !state.signedIn) || (lastProfileId != nil && state.profileId == nil) {
                     await cache.clear(retryable: false)
                 }
                 wasSignedIn = state.signedIn
+                lastProfileId = state.profileId
             }
         }
     }
@@ -196,6 +203,19 @@ public final class DiscovrClient: _DiscovrClientBase, @unchecked Sendable {
     /** Returns the currently selected profile ID, or nil. */
     public func getActiveProfileId() async -> String? {
         await _auth.getActiveProfileId()
+    }
+
+    /** Whether the active profile is persisted across launches. */
+    public var rememberProfile: Bool {
+        get async { await _auth.rememberProfile }
+    }
+
+    /**
+     Change whether the active profile is persisted across launches and
+     immediately update stored credentials.
+     */
+    public func setRememberProfile(_ enabled: Bool) async {
+        await _auth.setRememberProfile(enabled)
     }
 
     /**
@@ -269,6 +289,36 @@ public final class DiscovrClient: _DiscovrClientBase, @unchecked Sendable {
     public func switchProfile(profileId: String) async throws {
         try await _auth.switchProfile(profileId)
         await _internalCache.clearAndMarkSnapshot(await _internalAuth.currentSnapshotId, retryable: false)
+    }
+
+    /**
+     Clear the active profile and cached responses without signing out.
+     Use this when returning to a "Who's watching?" screen after a long break
+     or when switching viewers before a new profile is chosen.
+     */
+    public func clearProfile() async {
+        // Clear auth state before awaiting _cache.clear so no concurrent call can
+        // acquire the old profile's session token during the suspension window.
+        await _auth.clearProfile()
+        await _cache.clear(retryable: false)
+    }
+
+    /**
+     Check whether the active profile's session has expired and, if so, renew
+     it proactively (for example when an app returns to the foreground).
+
+     Returns `false` with no network call when no profile is active or the
+     session is still fresh. When expired, renews the session, clears cached
+     page data and yields on ``recommendationChangeStream`` if recommendations
+     turned over, and returns `true` iff they did.
+     */
+    @discardableResult
+    public func refreshSession() async throws -> Bool {
+        if let rotatedSnapshot = try await _auth.refreshSessionIfExpired() {
+            await _internalCache.clearForSnapshot(rotatedSnapshot, retryable: true)
+            return true
+        }
+        return false
     }
 
     /** Revoke the current device's refresh token and clear Keychain state. */
@@ -389,6 +439,34 @@ public final class DiscovrClient: _DiscovrClientBase, @unchecked Sendable {
 
     public func getMediaAssets(_ item: any DiscovrTitleRef, bypassCache: Bool = false) async throws -> MediaAssetsResponse {
         try await getMediaAssets(mediaId: item.refOrId, bypassCache: bypassCache)
+    }
+
+    public func getMediaSegments(
+        _ item: any DiscovrTitleRef,
+        season: Int? = nil,
+        episode: Int? = nil,
+        durationMs: Int? = nil,
+        bypassCache: Bool = false
+    ) async throws -> SkipSegmentsResponse {
+        let resolvedSeason: Int?
+        let resolvedEpisode: Int?
+        if season == nil && episode == nil,
+           let playback = item as? PlaybackItem,
+           let playbackSeason = playback.season,
+           let playbackEpisode = playback.episode {
+            resolvedSeason = playbackSeason
+            resolvedEpisode = playbackEpisode
+        } else {
+            resolvedSeason = season
+            resolvedEpisode = episode
+        }
+        return try await getMediaSegments(
+            mediaId: item.refOrId,
+            season: resolvedSeason,
+            episode: resolvedEpisode,
+            durationMs: durationMs,
+            bypassCache: bypassCache
+        )
     }
 
     public func getSimilarRecommendations(

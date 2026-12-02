@@ -6,11 +6,10 @@ private func sample(client: DiscovrClient, pageId: String) async throws {
     do {
         _ = try await client.getRows(pageId: pageId, nextPageToken: token)
     } catch AuthError.cursorExpired {
-        // The recommendations turned over, so this token is done. The page ID is
-        // still good: reload the hero and the first rows, and replace what you
-        // were showing. Don't append them to the old list.
-        let page = try await client.getPage(pageId: pageId)
-        let rows = try await client.getRows(pageId: pageId)
+        // The recommendations turned over, so this token is done. Flag the
+        // page stale and offer a refresh control rather than swapping rows
+        // mid-scroll; when the user triggers it, reload with getPage + getRows.
+        markRecommendationsStale()
     }
     // docs:end
 }

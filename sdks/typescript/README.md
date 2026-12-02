@@ -56,6 +56,7 @@ All URIs are relative to *https://api.discovr.media*
 *DiscovrApi* | [**exchangeWebAuthCode**](docs/DiscovrApi.md#exchangewebauthcode) | **POST** /auth/web/token | Redeem a web sign-in code
 *DiscovrApi* | [**getMedia**](docs/DiscovrApi.md#getmedia) | **GET** /media/{mediaId} | Get media details
 *DiscovrApi* | [**getMediaAssets**](docs/DiscovrApi.md#getmediaassets) | **GET** /media/{mediaId}/assets | Get media assets
+*DiscovrApi* | [**getMediaSegments**](docs/DiscovrApi.md#getmediasegments) | **GET** /media/{mediaId}/segments | Get skip segments
 *DiscovrApi* | [**getPage**](docs/DiscovrApi.md#getpage) | **GET** /pages/{pageId} | Get a page
 *DiscovrApi* | [**getPlaybackItems**](docs/DiscovrApi.md#getplaybackitems) | **GET** /profile/playback | Get playback items
 *DiscovrApi* | [**getProfile**](docs/DiscovrApi.md#getprofile) | **GET** /profiles/{profileId} | Get a profile
@@ -70,6 +71,8 @@ All URIs are relative to *https://api.discovr.media*
 *DiscovrApi* | [**getTitleState**](docs/DiscovrApi.md#gettitlestate) | **GET** /profile/titles/{mediaId} | Get the active profile\&#39;s state for a title
 *DiscovrApi* | [**getTitles**](docs/DiscovrApi.md#gettitles) | **GET** /profile/titles | List titles by rating, watchlist, or watch history
 *DiscovrApi* | [**importHistory**](docs/DiscovrApi.md#importhistory) | **POST** /profile/history | Import a watch history entry
+*DiscovrApi* | [**listGenrePages**](docs/DiscovrApi.md#listgenrepages) | **GET** /pages/genres | List genre pages
+*DiscovrApi* | [**listProviderPages**](docs/DiscovrApi.md#listproviderpages) | **GET** /pages/providers | List provider pages
 *DiscovrApi* | [**markUnwatched**](docs/DiscovrApi.md#markunwatched) | **DELETE** /profile/titles/{mediaId}/watched | Mark a title, season, or episode as unwatched
 *DiscovrApi* | [**markWatched**](docs/DiscovrApi.md#markwatched) | **PUT** /profile/titles/{mediaId}/watched | Mark a title, season, or episode as watched
 *DiscovrApi* | [**mintSessionToken**](docs/DiscovrApi.md#mintsessiontoken) | **POST** /auth/session-token | Mint a session token
@@ -85,12 +88,15 @@ All URIs are relative to *https://api.discovr.media*
 *DiscovrApi* | [**updateProfile**](docs/DiscovrApi.md#updateprofile) | **PATCH** /profiles/{profileId} | Update a profile
 *MediaApi* | [**getMedia**](docs/MediaApi.md#getmedia) | **GET** /media/{mediaId} | Get media details
 *MediaApi* | [**getMediaAssets**](docs/MediaApi.md#getmediaassets) | **GET** /media/{mediaId}/assets | Get media assets
+*MediaApi* | [**getMediaSegments**](docs/MediaApi.md#getmediasegments) | **GET** /media/{mediaId}/segments | Get skip segments
 *MediaApi* | [**getSeasonDetails**](docs/MediaApi.md#getseasondetails) | **GET** /media/{mediaId}/seasons/{seasonNumber} | Get TV season details
 *MediaApi* | [**getSimilarRecommendations**](docs/MediaApi.md#getsimilarrecommendations) | **GET** /media/{mediaId}/similar | Get similar titles
 *MiscApi* | [**getProfileImages**](docs/MiscApi.md#getprofileimages) | **GET** /profile-images | List avatar images
 *MiscApi* | [**searchGifs**](docs/MiscApi.md#searchgifs) | **GET** /gif-search | Search GIFs
 *PagesApi* | [**createPage**](docs/PagesApi.md#createpage) | **POST** /pages | Create a recommendation page
 *PagesApi* | [**getPage**](docs/PagesApi.md#getpage) | **GET** /pages/{pageId} | Get a page
+*PagesApi* | [**listGenrePages**](docs/PagesApi.md#listgenrepages) | **GET** /pages/genres | List genre pages
+*PagesApi* | [**listProviderPages**](docs/PagesApi.md#listproviderpages) | **GET** /pages/providers | List provider pages
 *ProfileListsApi* | [**addToWatchlist**](docs/ProfileListsApi.md#addtowatchlist) | **PUT** /profile/titles/{mediaId}/watchlist | Add a title to the watchlist
 *ProfileListsApi* | [**clearRating**](docs/ProfileListsApi.md#clearrating) | **DELETE** /profile/titles/{mediaId}/rating | Clear a title\&#39;s rating
 *ProfileListsApi* | [**deletePlaybackItem**](docs/ProfileListsApi.md#deleteplaybackitem) | **DELETE** /profile/playback/{mediaId} | Remove a title from Continue Watching
@@ -140,6 +146,7 @@ All URIs are relative to *https://api.discovr.media*
 - [EpisodeRef](docs/EpisodeRef.md)
 - [FilterSpec](docs/FilterSpec.md)
 - [Genre](docs/Genre.md)
+- [GenrePagesResponse](docs/GenrePagesResponse.md)
 - [GetProfilesResponse](docs/GetProfilesResponse.md)
 - [GetRowItemsResponse](docs/GetRowItemsResponse.md)
 - [GetRowsResponse](docs/GetRowsResponse.md)
@@ -149,28 +156,29 @@ All URIs are relative to *https://api.discovr.media*
 - [ImportHistoryPayload](docs/ImportHistoryPayload.md)
 - [KnownForItem](docs/KnownForItem.md)
 - [MediaAssetsResponse](docs/MediaAssetsResponse.md)
-- [MediaAssetsTrailer](docs/MediaAssetsTrailer.md)
 - [MediaCredits](docs/MediaCredits.md)
 - [MediaExternalIds](docs/MediaExternalIds.md)
 - [MediaItem](docs/MediaItem.md)
-- [MediaItemTrailer](docs/MediaItemTrailer.md)
 - [MediaItemType](docs/MediaItemType.md)
 - [MediaResponse](docs/MediaResponse.md)
 - [MediaResponseMovie](docs/MediaResponseMovie.md)
 - [MediaResponseTv](docs/MediaResponseTv.md)
 - [MediaResponseTvSeason](docs/MediaResponseTvSeason.md)
+- [MediaVideo](docs/MediaVideo.md)
 - [MintSessionTokenPayload](docs/MintSessionTokenPayload.md)
 - [NavigationItem](docs/NavigationItem.md)
 - [NavigationItemType](docs/NavigationItemType.md)
 - [Page](docs/Page.md)
 - [PlaybackItem](docs/PlaybackItem.md)
 - [PlaybackListResponse](docs/PlaybackListResponse.md)
+- [PlaybackStatus](docs/PlaybackStatus.md)
 - [Profile](docs/Profile.md)
 - [ProfileImagesResponse](docs/ProfileImagesResponse.md)
 - [ProviderInfo](docs/ProviderInfo.md)
 - [ProviderInfoRegion](docs/ProviderInfoRegion.md)
 - [ProviderItem](docs/ProviderItem.md)
 - [ProviderItemType](docs/ProviderItemType.md)
+- [ProviderPagesResponse](docs/ProviderPagesResponse.md)
 - [RateLimitedError](docs/RateLimitedError.md)
 - [Rating](docs/Rating.md)
 - [RefreshTokenResponse](docs/RefreshTokenResponse.md)
@@ -189,6 +197,9 @@ All URIs are relative to *https://api.discovr.media*
 - [SignOutResponse](docs/SignOutResponse.md)
 - [SimilarResponse](docs/SimilarResponse.md)
 - [SimilarResult](docs/SimilarResult.md)
+- [SkipSegment](docs/SkipSegment.md)
+- [SkipSegmentType](docs/SkipSegmentType.md)
+- [SkipSegmentsResponse](docs/SkipSegmentsResponse.md)
 - [SuccessMessage](docs/SuccessMessage.md)
 - [TitleListItem](docs/TitleListItem.md)
 - [TitleListResponse](docs/TitleListResponse.md)

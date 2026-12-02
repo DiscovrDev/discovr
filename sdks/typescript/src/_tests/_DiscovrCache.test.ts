@@ -490,5 +490,107 @@ describe("_DiscovrCache", () => {
 			);
 			expect(calls).toBe(2);
 		});
+
+		it("verifies session liveness on session-scoped cache hits and refetches on rotation", async () => {
+			let checkCalls = 0;
+			let rotatedSnapshot: string | null = null;
+			const cache = new _DiscovrCache({
+				ensureSessionFresh: async () => {
+					checkCalls++;
+					return rotatedSnapshot;
+				},
+			});
+			let fetchCalls = 0;
+			const fetcher = async () => `v${++fetchCalls}`;
+
+			// Initial miss stores v1 (ensureSessionFresh not called on cache miss).
+			expect(
+				await cache.wrap("getPage", { pageId: "home" }, undefined, undefined, fetcher, true),
+			).toBe("v1");
+			expect(fetchCalls).toBe(1);
+			expect(checkCalls).toBe(0);
+
+			// Same snapshot: session check returns null, cached value survives.
+			expect(
+				await cache.wrap("getPage", { pageId: "home" }, undefined, undefined, fetcher, true),
+			).toBe("v1");
+			expect(fetchCalls).toBe(1);
+			expect(checkCalls).toBe(1);
+
+			// Rotated snapshot: session check returns snap2, cache clears and refetches v2.
+			rotatedSnapshot = "snap2";
+			expect(
+				await cache.wrap("getPage", { pageId: "home" }, undefined, undefined, fetcher, true),
+			).toBe("v2");
+			expect(fetchCalls).toBe(2);
+			expect(checkCalls).toBe(2);
+
+			// Non-session-scoped calls never trigger ensureSessionFresh.
+			expect(await cache.wrap("getProfiles", {}, undefined, undefined, fetcher, false)).toBe("v3");
+			expect(await cache.wrap("getProfiles", {}, undefined, undefined, fetcher, false)).toBe("v3");
+			expect(checkCalls).toBe(2);
+		});
+
+		it("detects uncached snapshot rotation via currentSnapshot, bypasses when scope is null, propagates errors, and skips check on bypass", async () => {
+			let activeProfile: string | null = "profileA";
+			let activeSnapshot: string | null = "snap1";
+			let shouldThrow = false;
+			let checkCalls = 0;
+
+			const cache = new _DiscovrCache({
+				retryScope: () => activeProfile,
+				currentSnapshot: () => activeSnapshot,
+				ensureSessionFresh: async () => {
+					checkCalls++;
+					if (shouldThrow) throw new Error("network down");
+					return activeProfile ? activeSnapshot : null;
+				},
+			});
+
+			let fetchCalls = 0;
+			const fetcher = async () => `v${++fetchCalls}`;
+
+			// Miss caches v1 tagged with snap1.
+			expect(await cache.wrap("getPage", { pageId: "home" }, undefined, false, fetcher, true)).toBe(
+				"v1",
+			);
+			expect(checkCalls).toBe(0);
+
+			// Uncached call externally rotates snapshot to snap2 without calling clearForSnapshot.
+			activeSnapshot = "snap2";
+			expect(await cache.wrap("getPage", { pageId: "home" }, undefined, false, fetcher, true)).toBe(
+				"v2",
+			);
+			expect(fetchCalls).toBe(2);
+			expect(checkCalls).toBe(1);
+
+			// Same snapshot now hits cache.
+			expect(await cache.wrap("getPage", { pageId: "home" }, undefined, false, fetcher, true)).toBe(
+				"v2",
+			);
+			expect(fetchCalls).toBe(2);
+			expect(checkCalls).toBe(2);
+
+			// bypass=true skips ensureSessionFresh.
+			expect(await cache.wrap("getPage", { pageId: "home" }, undefined, true, fetcher, true)).toBe(
+				"v3",
+			);
+			expect(fetchCalls).toBe(3);
+			expect(checkCalls).toBe(2);
+
+			// ensureSessionFresh error propagates instead of serving stale cached entry.
+			shouldThrow = true;
+			await expect(
+				cache.wrap("getPage", { pageId: "home" }, undefined, false, fetcher, true),
+			).rejects.toThrow("network down");
+			shouldThrow = false;
+
+			// When retryScope becomes null (profile cleared), cached entry is never served.
+			activeProfile = null;
+			expect(await cache.wrap("getPage", { pageId: "home" }, undefined, false, fetcher, true)).toBe(
+				"v4",
+			);
+			expect(fetchCalls).toBe(4);
+		});
 	});
 });

@@ -7,32 +7,39 @@
 
 import Foundation
 
-/** The active profile&#39;s live resume position for an in-progress title. */
+/** The active profile&#39;s Continue Watching state for a title — either a live resume position (&#x60;in_progress&#x60;) or the next aired episode of a TV series (&#x60;up_next&#x60;). */
 public struct TitlePlayback: Sendable, Codable, ParameterConvertible, Hashable {
 
     public static let progressRule = NumericRule<Double>(minimum: 0, exclusiveMinimum: false, maximum: 100, exclusiveMaximum: false, multipleOf: nil)
     public static let seasonRule = NumericRule<Int>(minimum: 1, exclusiveMinimum: false, maximum: nil, exclusiveMaximum: false, multipleOf: nil)
     public static let episodeRule = NumericRule<Int>(minimum: 1, exclusiveMinimum: false, maximum: nil, exclusiveMaximum: false, multipleOf: nil)
-    /** How far through the movie or episode the viewer is, as a percentage (0–100). */
+    public var status: PlaybackStatus
+    /** How far through the movie or episode the viewer is, as a percentage (0–100). `0` for `up_next` items. */
     public var progress: Double?
-    /** Season number of the episode currently being watched (TV shows only). */
+    /** Season number of the active or up-next episode (TV shows only). */
     public var season: Int?
-    /** Episode number currently being watched (TV shows only). */
+    /** Episode number of the active or up-next episode (TV shows only). */
     public var episode: Int?
-    /** When this position was last recorded. */
+    /** Present when `status` is `\"up_next\"` to explain why the episode is queued — for example `\"next_episode\"` (next episode in the same season) or `\"next_season\"` (first episode of the next season). Treat this as an open string and tolerate unknown future values.  */
+    public var reason: String?
+    /** When this state was last updated. */
     public var updatedAt: Date
 
-    public init(progress: Double? = nil, season: Int? = nil, episode: Int? = nil, updatedAt: Date) {
+    public init(status: PlaybackStatus, progress: Double? = nil, season: Int? = nil, episode: Int? = nil, reason: String? = nil, updatedAt: Date) {
+        self.status = status
         self.progress = progress
         self.season = season
         self.episode = episode
+        self.reason = reason
         self.updatedAt = updatedAt
     }
 
     public enum CodingKeys: String, CodingKey, CaseIterable {
+        case status
         case progress
         case season
         case episode
+        case reason
         case updatedAt
     }
 
@@ -40,9 +47,11 @@ public struct TitlePlayback: Sendable, Codable, ParameterConvertible, Hashable {
 
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(status, forKey: .status)
         try container.encodeIfPresent(progress, forKey: .progress)
         try container.encodeIfPresent(season, forKey: .season)
         try container.encodeIfPresent(episode, forKey: .episode)
+        try container.encodeIfPresent(reason, forKey: .reason)
         try container.encode(updatedAt, forKey: .updatedAt)
     }
 }

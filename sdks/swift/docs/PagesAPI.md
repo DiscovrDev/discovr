@@ -6,6 +6,8 @@ Method | HTTP request | Description
 ------------- | ------------- | -------------
 [**createPage**](PagesAPI.md#createpage) | **POST** /pages | Create a recommendation page
 [**getPage**](PagesAPI.md#getpage) | **GET** /pages/{pageId} | Get a page
+[**listGenrePages**](PagesAPI.md#listgenrepages) | **GET** /pages/genres | List genre pages
+[**listProviderPages**](PagesAPI.md#listproviderpages) | **GET** /pages/providers | List provider pages
 
 
 # **createPage**
@@ -96,6 +98,108 @@ Name | Type | Description  | Notes
 ### Return type
 
 [**Page**](Page.md)
+
+### Authorization
+
+[BearerAuth](../README.md#BearerAuth)
+
+### HTTP request headers
+
+ - **Content-Type**: Not defined
+ - **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+# **listGenrePages**
+```swift
+    open class func listGenrePages(mediaType: MediaType_listGenrePages? = nil, completion: @escaping (_ data: GenrePagesResponse?, _ error: Error?) -> Void)
+```
+
+List genre pages
+
+Returns the catalog of genre pages for a media type in stable order.  Each tile carries a permanent `page_id` you can open with `GET /pages/{pageId}` (or pass the tile directly to `getPage(tile)` in the SDK) without loading Home first — useful for deep links, widgets, shortcuts, or Apple TV Top Shelf modes.  Because a genre page differs by media type (\"Romance\" under Movies is distinct from \"Romance\" under Series), pass `mediaType` to choose the catalog. Items carry no profile-bound `ref`.  **Auth tier:** identity — send your refresh token in `Authorization: Bearer`. Works before a profile is selected. 
+
+### Example
+```swift
+import Discovr
+
+// Initialize DiscovrClient (public entry point)
+let discovr = DiscovrClient(clientId: "your-client-id")
+// Or manually configure: DiscovrAPI.customHeaders = ["Authorization": "Bearer YOUR TOKEN"]
+
+let mediaType: String = "mediaType_example" // Media type scope for the returned genre pages (`movie`, `tv`, or `all`). Defaults to `all`. (optional) (default: .all)
+
+Task {
+    do {
+        let result = try await discovr.listGenrePages(mediaType: mediaType)
+        dump(result)
+    } catch {
+        print(error)
+    }
+}
+```
+
+### Parameters
+
+Name | Type | Description  | Notes
+------------- | ------------- | ------------- | -------------
+ **mediaType** | **String** | Media type scope for the returned genre pages (&#x60;movie&#x60;, &#x60;tv&#x60;, or &#x60;all&#x60;). Defaults to &#x60;all&#x60;. | [optional] [default to .all]
+
+### Return type
+
+[**GenrePagesResponse**](GenrePagesResponse.md)
+
+### Authorization
+
+[BearerAuth](../README.md#BearerAuth)
+
+### HTTP request headers
+
+ - **Content-Type**: Not defined
+ - **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+# **listProviderPages**
+```swift
+    open class func listProviderPages(mediaType: MediaType_listProviderPages? = nil, limit: Int? = nil, completion: @escaping (_ data: ProviderPagesResponse?, _ error: Error?) -> Void)
+```
+
+List provider pages
+
+Returns streaming-service pages for the signed-in account's saved providers, in saved order.  Each tile carries a permanent `page_id` you can open with `GET /pages/{pageId}` (or pass the tile directly to `getPage(tile)` in the SDK) and square logo URLs in `paths`. Returns an empty `items` array when the account has no saved streaming services.  **Auth tier:** identity — send your refresh token in `Authorization: Bearer`. Works before a profile is selected. 
+
+### Example
+```swift
+import Discovr
+
+// Initialize DiscovrClient (public entry point)
+let discovr = DiscovrClient(clientId: "your-client-id")
+// Or manually configure: DiscovrAPI.customHeaders = ["Authorization": "Bearer YOUR TOKEN"]
+
+let mediaType: String = "mediaType_example" // Media type filter applied to each returned provider page (`movie`, `tv`, or `all`). Defaults to `all`. (optional) (default: .all)
+let limit: Int = 987 // Maximum number of provider pages to return (1–50, default 20). (optional) (default: 20)
+
+Task {
+    do {
+        let result = try await discovr.listProviderPages(mediaType: mediaType, limit: limit)
+        dump(result)
+    } catch {
+        print(error)
+    }
+}
+```
+
+### Parameters
+
+Name | Type | Description  | Notes
+------------- | ------------- | ------------- | -------------
+ **mediaType** | **String** | Media type filter applied to each returned provider page (&#x60;movie&#x60;, &#x60;tv&#x60;, or &#x60;all&#x60;). Defaults to &#x60;all&#x60;. | [optional] [default to .all]
+ **limit** | **Int** | Maximum number of provider pages to return (1–50, default 20). | [optional] [default to 20]
+
+### Return type
+
+[**ProviderPagesResponse**](ProviderPagesResponse.md)
 
 ### Authorization
 

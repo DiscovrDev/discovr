@@ -3,7 +3,7 @@
 ## Properties
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
-**items** | [PlaybackItem] | Array of playback items. | 
+**items** | [PlaybackItem] | Array of Continue Watching items (&#x60;in_progress&#x60; and &#x60;up_next&#x60;), ordered by &#x60;updatedAt&#x60; descending. | 
 **hasMore** | **Bool** | Whether there are more items available. | 
 **nextPageToken** | **String** | Opaque token to fetch the next page of results. | [optional] 
 

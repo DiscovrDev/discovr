@@ -7,29 +7,31 @@
 
 import Foundation
 
-/** Best-available poster, backdrop, logo, and trailer for a title — one resolved URL per asset type. */
+/** Best-available poster, backdrop and logo for a title (one resolved image per type), and its videos. */
 public struct MediaAssetsResponse: Sendable, Codable, ParameterConvertible, Hashable {
 
+    public static let videosRule = ArrayRule(minItems: nil, maxItems: 20, uniqueItems: false)
     /** Best poster image URLs keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`), or null if no poster is available. */
     public var poster: [String: String]?
     /** Best backdrop image URLs keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`), or null if no backdrop is available. */
     public var backdrop: [String: String]?
     /** Best title logo (English preferred) URLs keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`), or null if no logo is available. */
     public var logo: [String: String]?
-    public var trailer: MediaAssetsTrailer?
+    /** The title's videos, in the catalogue's order (at most 20). Empty when it has none. The order isn't a ranking: pick the one you want by `type`, `official`, `iso_639_1` or `published_at`.  */
+    public var videos: [MediaVideo]?
 
-    public init(poster: [String: String]? = nil, backdrop: [String: String]? = nil, logo: [String: String]? = nil, trailer: MediaAssetsTrailer? = nil) {
+    public init(poster: [String: String]? = nil, backdrop: [String: String]? = nil, logo: [String: String]? = nil, videos: [MediaVideo]? = nil) {
         self.poster = poster
         self.backdrop = backdrop
         self.logo = logo
-        self.trailer = trailer
+        self.videos = videos
     }
 
     public enum CodingKeys: String, CodingKey, CaseIterable {
         case poster
         case backdrop
         case logo
-        case trailer
+        case videos
     }
 
     // Encodable protocol methods
@@ -39,7 +41,7 @@ public struct MediaAssetsResponse: Sendable, Codable, ParameterConvertible, Hash
         try container.encodeIfPresent(poster, forKey: .poster)
         try container.encodeIfPresent(backdrop, forKey: .backdrop)
         try container.encodeIfPresent(logo, forKey: .logo)
-        try container.encodeIfPresent(trailer, forKey: .trailer)
+        try container.encodeIfPresent(videos, forKey: .videos)
     }
 }
 

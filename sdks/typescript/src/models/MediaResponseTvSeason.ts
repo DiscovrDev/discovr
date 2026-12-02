@@ -54,7 +54,7 @@ export interface MediaResponseTvSeason {
      * @type {{ [key: string]: string; }}
      * @memberof MediaResponseTvSeason
      */
-    posterPath?: { [key: string]: string; };
+    posterPath?: { [key: string]: string; } | null;
 }
 
 /**

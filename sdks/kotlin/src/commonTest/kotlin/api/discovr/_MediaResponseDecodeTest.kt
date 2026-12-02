@@ -11,7 +11,7 @@ import kotlin.test.assertNull
 /**
  * Verifies decoding `MediaResponse` and `MediaItem` payloads with null
  * nullable fields (`tvdb_id: null`, `character: null`, `profile_path: null`,
- * `logo_path: null`, `trailer: null`), which movies routinely return.
+ * `logo_path: null`, video `size: null`), which movies routinely return.
  */
 class MediaResponseDecodeTest {
     private val json = Json { ignoreUnknownKeys = true }
@@ -85,7 +85,7 @@ class MediaResponseDecodeTest {
     }
 
     @Test
-    fun decodesMediaItemWithNullLogoAndTrailer() {
+    fun decodesMediaItemWithNullLogoAndNoVideos() {
         val payload = """
             {
                 "id": "MV_603",
@@ -93,7 +93,7 @@ class MediaResponseDecodeTest {
                 "overview": "A hacker learns the truth.",
                 "media_type": "movie",
                 "logo_path": null,
-                "trailer": null,
+                "videos": [],
                 "runtime": 136
             }
         """.trimIndent()
@@ -101,7 +101,56 @@ class MediaResponseDecodeTest {
         val decoded = json.decodeFromString<MediaItem>(payload)
         assertEquals("MV_603", decoded.id)
         assertNull(decoded.logoPath)
-        assertNull(decoded.trailer)
+        assertEquals(emptyList(), decoded.videos)
         assertEquals(136, decoded.runtime)
+    }
+
+    @Test
+    fun decodesMediaItemVideosWithNullFieldsAndUnknownSite() {
+        val payload = """
+            {
+                "id": "MV_603",
+                "title": "The Matrix",
+                "overview": null,
+                "media_type": "movie",
+                "videos": [
+                    {
+                        "id": "5c9294240e0a267cd516835f",
+                        "key": "qtRKdVHc-cE",
+                        "name": "Official Trailer",
+                        "site": "YouTube",
+                        "type": "Trailer",
+                        "url": "https://www.youtube.com/watch?v=qtRKdVHc-cE",
+                        "official": true,
+                        "size": 2160,
+                        "iso_639_1": "en",
+                        "iso_3166_1": "US",
+                        "published_at": "2014-10-02T19:20:22.000Z"
+                    },
+                    {
+                        "id": "abc",
+                        "key": "xyz",
+                        "name": "",
+                        "site": "SomeNewSite",
+                        "type": "Opening Credits",
+                        "url": null,
+                        "official": false,
+                        "size": null,
+                        "iso_639_1": null,
+                        "iso_3166_1": null,
+                        "published_at": null
+                    }
+                ]
+            }
+        """.trimIndent()
+
+        val videos = assertNotNull(json.decodeFromString<MediaItem>(payload).videos)
+        assertEquals(2, videos.size)
+        assertEquals("Trailer", videos[0].type)
+        assertEquals(2160, videos[0].propertySize)
+        assertEquals("SomeNewSite", videos[1].site)
+        assertNull(videos[1].url)
+        assertNull(videos[1].propertySize)
+        assertNull(videos[1].publishedAt)
     }
 }

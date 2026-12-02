@@ -479,6 +479,7 @@ internal class _DiscovrAuth(
     private var sessionToken: String? = null
     private var sessionExpiresAt: Long? = null // unix seconds
     private var activeProfileId: String? = null
+    private var rememberProfileEnabled: Boolean = config.rememberProfile
 
     /** The credential belongs to a demo sandbox (signed in via [signInWithDemo], or restored as such). */
     private var demoSession = false
@@ -493,6 +494,9 @@ internal class _DiscovrAuth(
      */
     private var demoProvisioningSuspended = false
     private var mintInFlight: Deferred<String>? = null
+    private var mintInFlightEpoch = 0L
+    /** Monotonic epoch bumped on profile/session resets so superseded mints never apply. */
+    private var sessionEpoch = 0L
     private var activeDeviceCodeJob: Job? = null
 
     private val loopGuard = _RequestLoopGuard(config.loopGuard)
@@ -520,6 +524,21 @@ internal class _DiscovrAuth(
     init { restore(); emit() }
 
     val isSignedIn: Boolean get() = refreshToken != null
+
+    /** Internal: current recommendation snapshot ID (populated on restore and session mint). */
+    internal val currentSnapshotId: String? get() = snapshotId
+
+    /** Whether the active profile is persisted across launches. */
+    val rememberProfile: Boolean get() = rememberProfileEnabled
+
+    /**
+     * Toggle whether the active profile is persisted across launches and
+     * immediately update stored credentials.
+     */
+    fun setRememberProfile(enabled: Boolean) {
+        rememberProfileEnabled = enabled
+        persist()
+    }
 
     /**
      * True if a profile is selected and a **live** session token is held — a session
@@ -575,13 +594,85 @@ internal class _DiscovrAuth(
         // Resolves the credential (provisioning a demo sandbox first if the
         // client is in demo mode and has none), so this works identically either way.
         identityBearer()
+        val epoch = ++sessionEpoch
+        mintInFlight = null
         val minted = mintSessionToken(profileId)
+        if (sessionEpoch != epoch) {
+            throw if (isSignedIn) NoProfileSelectedError() else NotSignedInError()
+        }
         activeProfileId = profileId
         setSession(minted.sessionToken, minted.expiresAt, minted.snapshotId)
         persist(); emit()
     }
 
     suspend fun switchProfile(profileId: String) = selectProfile(profileId)
+
+    /**
+     * Clear the active profile and session token without signing out.
+     * Keeps the long-lived refresh token intact so the viewer can pick a
+     * profile again without re-authenticating.
+     */
+    fun clearProfile() {
+        sessionEpoch++
+        mintInFlight = null
+        val hadState =
+            activeProfileId != null || sessionToken != null || sessionExpiresAt != null || snapshotId != null
+        activeProfileId = null
+        sessionToken = null
+        sessionExpiresAt = null
+        snapshotId = null
+        persist()
+        if (!hadState) return
+        emit()
+        _sessionState.value = SessionState(profileId = null, expiresAt = null, snapshotId = null)
+    }
+
+    /**
+     * Internal: verify session liveness for cache hits (fast no-op while fresh;
+     * renews when expired) and return the active `snapshotId`, or `null` when
+     * signed out or no profile is selected.
+     */
+    internal suspend fun ensureFreshSnapshot(): String? {
+        if (!isSignedIn || activeProfileId == null) return null
+        if (hasFreshSessionToken()) return snapshotId
+        val beforeEpoch = sessionEpoch
+        try {
+            ensureSessionToken()
+        } catch (e: Exception) {
+            if (sessionEpoch != beforeEpoch && isSignedIn) return null
+            throw e
+        }
+        if (sessionEpoch != beforeEpoch) return null
+        return snapshotId
+    }
+
+    /**
+     * Internal: renew an expired session token if a profile is active.
+     * Returns the new `snapshotId` when recommendations rotated, or `null`
+     * when no profile is active, the session is still fresh, or the renewal
+     * carried the same snapshot forward.
+     */
+    internal suspend fun refreshSessionIfExpired(): String? {
+        if (!isSignedIn || activeProfileId == null) return null
+        if (hasFreshSessionToken()) return null
+        val before = snapshotId
+        val beforeEpoch = sessionEpoch
+        try {
+            ensureSessionToken()
+        } catch (e: Exception) {
+            if (sessionEpoch != beforeEpoch && isSignedIn) return null
+            throw e
+        }
+        if (sessionEpoch != beforeEpoch) return null
+        val after = snapshotId
+        return if (after != before) after else null
+    }
+
+    /**
+     * Renew an expired session token proactively (e.g. on foreground resume).
+     * Returns `true` if recommendations turned over, `false` otherwise.
+     */
+    suspend fun refreshSession(): Boolean = refreshSessionIfExpired() != null
 
     /** Revoke this device's refresh token server-side and clear local state. */
     suspend fun signOut() = endSession(SignOutReason.USER)
@@ -599,8 +690,10 @@ internal class _DiscovrAuth(
      * credential was lost.
      */
     private suspend fun endSession(reason: SignOutReason) {
+        sessionEpoch++
+        mintInFlight = null
         val rt = refreshToken
-        refreshToken = null; sessionToken = null; sessionExpiresAt = null; activeProfileId = null
+        refreshToken = null; sessionToken = null; sessionExpiresAt = null; activeProfileId = null; snapshotId = null
         demoSession = false
         signOutReason = reason
         demoProvisioningSuspended = true
@@ -614,8 +707,7 @@ internal class _DiscovrAuth(
         // without this update the cache would silently survive a forced
         // sign-out. profileId/expiresAt are both null at this point, same as a
         // fresh client that's never minted a session — a valid state to report.
-        snapshotId = null
-        _sessionState.value = SessionState(profileId = null, expiresAt = null)
+        _sessionState.value = SessionState(profileId = null, expiresAt = null, snapshotId = null)
         if (rt != null) {
             try { request("DELETE", "/auth/session", null, rt) }
             catch (e: Exception) { log("signOut: server-side revocation failed: $e") }
@@ -973,7 +1065,9 @@ internal class _DiscovrAuth(
 
     /** Internal so a test can drive "a new credential was accepted" without a network. */
     internal fun acceptRefreshToken(rt: String, demo: Boolean = config.demoMode) {
-        refreshToken = rt; sessionToken = null; sessionExpiresAt = null; activeProfileId = null
+        sessionEpoch++
+        mintInFlight = null
+        refreshToken = rt; sessionToken = null; sessionExpiresAt = null; activeProfileId = null; snapshotId = null
         demoSession = demo
         demoProvisioningSuspended = false
         persist(); emit()
@@ -987,13 +1081,20 @@ internal class _DiscovrAuth(
         val pending = mintInFlight
         if (pending != null) return pending.await()
 
+        val epoch = sessionEpoch
+        mintInFlightEpoch = epoch
         val deferred = scope.async {
             try {
                 val minted = mintSessionToken(pid)
+                if (sessionEpoch != epoch || activeProfileId != pid) {
+                    throw if (isSignedIn) NoProfileSelectedError() else NotSignedInError()
+                }
                 setSession(minted.sessionToken, minted.expiresAt, minted.snapshotId)
                 persist()
                 minted.sessionToken
-            } finally { mintInFlight = null }
+            } finally {
+                if (mintInFlightEpoch == epoch) mintInFlight = null
+            }
         }
         mintInFlight = deferred
         return deferred.await()
@@ -1091,7 +1192,7 @@ internal class _DiscovrAuth(
         demoSession = refreshToken != null && config.storage.get(key("demo_session")) == "true"
         // Without rememberProfile only the credential comes back: whatever profile
         // an earlier run stored is not this run's to resume.
-        if (!config.rememberProfile) return
+        if (!rememberProfileEnabled) return
         config.storage.get(key("session_token"))?.let { sessionToken = it }
         config.storage.get(key("session_expires_at"))?.toLongOrNull()?.let { sessionExpiresAt = it }
         config.storage.get(key("active_profile_id"))?.let { activeProfileId = it }
@@ -1106,7 +1207,7 @@ internal class _DiscovrAuth(
         // Without rememberProfile only the credential is stored. The profile keys
         // are cleared rather than skipped, so a profile stored by an earlier build,
         // or an earlier setting, goes on the next write.
-        val remember = config.rememberProfile
+        val remember = rememberProfileEnabled
         config.storage.put(key("session_token"), if (remember) sessionToken else null)
         config.storage.put(key("session_expires_at"), if (remember) sessionExpiresAt?.toString() else null)
         config.storage.put(key("active_profile_id"), if (remember) activeProfileId else null)

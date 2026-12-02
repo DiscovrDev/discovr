@@ -69,13 +69,13 @@ export interface MediaResponseTv {
      * @type {{ [key: string]: string; }}
      * @memberof MediaResponseTv
      */
-    posterPath?: { [key: string]: string; };
+    posterPath?: { [key: string]: string; } | null;
     /**
      * Backdrop image URLs keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`).
      * @type {{ [key: string]: string; }}
      * @memberof MediaResponseTv
      */
-    backdropPath?: { [key: string]: string; };
+    backdropPath?: { [key: string]: string; } | null;
     /**
      * Date the first episode aired, as `YYYY-MM-DD`, or `null` when unknown.
      * @type {Date}

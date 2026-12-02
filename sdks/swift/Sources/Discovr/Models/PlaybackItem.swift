@@ -7,7 +7,7 @@
 
 import Foundation
 
-/** A media item with live playback progress. &#x60;progress&#x60; is 0–100. */
+/** A Continue Watching item — either mid-watch (&#x60;status: \&quot;in_progress\&quot;&#x60;, &#x60;progress&#x60; 0–100) or the next aired TV episode queued after finishing an episode (&#x60;status: \&quot;up_next\&quot;&#x60;, &#x60;progress: 0&#x60;). */
 public struct PlaybackItem: Sendable, Codable, ParameterConvertible, Hashable {
 
     public enum MediaType: String, Sendable, Codable, CaseIterable {
@@ -23,12 +23,15 @@ public struct PlaybackItem: Sendable, Codable, ParameterConvertible, Hashable {
     public var ref: String?
     /** The type of media. */
     public var mediaType: MediaType
+    public var status: PlaybackStatus
     /** The title of the media. */
     public var title: String
     /** Poster image URLs keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`). */
-    public var posterPath: [String: String]
+    public var posterPath: [String: String]?
     /** Backdrop image URLs keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`). */
-    public var backdropPath: [String: String]
+    public var backdropPath: [String: String]?
+    /** Title logo image URLs (English preferred) keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`). `null` when the title has no logo, or the catalogue couldn't be reached. */
+    public var logoPath: [String: String]?
     /** Episode still image URLs keyed by width bucket. Only present for episode-level playback items. */
     public var episodeImage: [String: String]?
     /** The title of the episode (only present for episode-level playback items). */
@@ -43,14 +46,18 @@ public struct PlaybackItem: Sendable, Codable, ParameterConvertible, Hashable {
     public var episode: Int?
     /** ISO 8601 timestamp indicating when the item was first added to Continue Watching. */
     public var createdAt: Date
+    /** Present on `up_next` items to explain why the episode is queued — for example `\"next_episode\"` (next episode in the same season) or `\"next_season\"` (first episode of the next season). Treat this as an open string and tolerate unknown future values.  */
+    public var reason: String?
 
-    public init(id: String, ref: String? = nil, mediaType: MediaType, title: String, posterPath: [String: String], backdropPath: [String: String], episodeImage: [String: String]? = nil, episodeTitle: String? = nil, progress: Double? = nil, updatedAt: Date? = nil, season: Int? = nil, episode: Int? = nil, createdAt: Date) {
+    public init(id: String, ref: String? = nil, mediaType: MediaType, status: PlaybackStatus, title: String, posterPath: [String: String]?, backdropPath: [String: String]?, logoPath: [String: String]? = nil, episodeImage: [String: String]? = nil, episodeTitle: String? = nil, progress: Double? = nil, updatedAt: Date? = nil, season: Int? = nil, episode: Int? = nil, createdAt: Date, reason: String? = nil) {
         self.id = id
         self.ref = ref
         self.mediaType = mediaType
+        self.status = status
         self.title = title
         self.posterPath = posterPath
         self.backdropPath = backdropPath
+        self.logoPath = logoPath
         self.episodeImage = episodeImage
         self.episodeTitle = episodeTitle
         self.progress = progress
@@ -58,15 +65,18 @@ public struct PlaybackItem: Sendable, Codable, ParameterConvertible, Hashable {
         self.season = season
         self.episode = episode
         self.createdAt = createdAt
+        self.reason = reason
     }
 
     public enum CodingKeys: String, CodingKey, CaseIterable {
         case id
         case ref
         case mediaType
+        case status
         case title
         case posterPath = "poster_path"
         case backdropPath = "backdrop_path"
+        case logoPath = "logo_path"
         case episodeImage = "episode_image"
         case episodeTitle = "episode_title"
         case progress
@@ -74,6 +84,7 @@ public struct PlaybackItem: Sendable, Codable, ParameterConvertible, Hashable {
         case season
         case episode
         case createdAt
+        case reason
     }
 
     // Encodable protocol methods
@@ -83,9 +94,11 @@ public struct PlaybackItem: Sendable, Codable, ParameterConvertible, Hashable {
         try container.encode(id, forKey: .id)
         try container.encodeIfPresent(ref, forKey: .ref)
         try container.encode(mediaType, forKey: .mediaType)
+        try container.encode(status, forKey: .status)
         try container.encode(title, forKey: .title)
         try container.encode(posterPath, forKey: .posterPath)
         try container.encode(backdropPath, forKey: .backdropPath)
+        try container.encodeIfPresent(logoPath, forKey: .logoPath)
         try container.encodeIfPresent(episodeImage, forKey: .episodeImage)
         try container.encodeIfPresent(episodeTitle, forKey: .episodeTitle)
         try container.encodeIfPresent(progress, forKey: .progress)
@@ -93,6 +106,7 @@ public struct PlaybackItem: Sendable, Codable, ParameterConvertible, Hashable {
         try container.encodeIfPresent(season, forKey: .season)
         try container.encodeIfPresent(episode, forKey: .episode)
         try container.encode(createdAt, forKey: .createdAt)
+        try container.encodeIfPresent(reason, forKey: .reason)
     }
 }
 

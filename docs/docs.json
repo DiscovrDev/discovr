@@ -76,7 +76,7 @@
 					{
 						"group": "Media",
 						"icon": "film",
-						"pages": ["guides/media/index", "guides/media/search"]
+						"pages": ["guides/media/index", "guides/media/segments", "guides/media/search"]
 					},
 					{
 						"group": "Profile context",
@@ -201,7 +201,12 @@
 							{
 								"group": "Pages",
 								"icon": "file-text",
-								"pages": ["api-reference/discovr/create-page", "api-reference/discovr/get-page"]
+								"pages": [
+									"api-reference/discovr/create-page",
+									"api-reference/discovr/list-genre-pages",
+									"api-reference/discovr/list-provider-pages",
+									"api-reference/discovr/get-page"
+								]
 							},
 							{
 								"group": "Rows",
@@ -223,6 +228,7 @@
 								"pages": [
 									"api-reference/discovr/get-media",
 									"api-reference/discovr/get-media-assets",
+									"api-reference/discovr/get-media-segments",
 									"api-reference/discovr/get-season-details",
 									"api-reference/discovr/get-similar-recommendations"
 								]
@@ -273,13 +279,16 @@
 								"icon": "users",
 								"pages": [
 									"sdk-reference/authentication/select-profile",
-									"sdk-reference/authentication/switch-profile"
+									"sdk-reference/authentication/switch-profile",
+									"sdk-reference/authentication/clear-profile",
+									"sdk-reference/authentication/set-remember-profile"
 								]
 							},
 							{
 								"group": "State & Session",
 								"icon": "activity",
 								"pages": [
+									"sdk-reference/authentication/refresh-session",
 									"sdk-reference/authentication/sign-out",
 									"sdk-reference/authentication/on-auth-state-changed",
 									"sdk-reference/authentication/on-session-refreshed",
@@ -365,7 +374,12 @@
 					{
 						"group": "Pages",
 						"icon": "file-text",
-						"pages": ["sdk-reference/pages/create-page", "sdk-reference/pages/get-page"]
+						"pages": [
+							"sdk-reference/pages/create-page",
+							"sdk-reference/pages/list-genre-pages",
+							"sdk-reference/pages/list-provider-pages",
+							"sdk-reference/pages/get-page"
+						]
 					},
 					{
 						"group": "Rows",
@@ -387,6 +401,7 @@
 						"pages": [
 							"sdk-reference/media/get-media",
 							"sdk-reference/media/get-media-assets",
+							"sdk-reference/media/get-media-segments",
 							"sdk-reference/media/get-season-details",
 							"sdk-reference/media/get-similar-recommendations"
 						]

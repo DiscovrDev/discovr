@@ -9,7 +9,7 @@ Use **`client.trackPlayback(item)`** to create a `PlaybackTracker` for each movi
 
 Discovr uses those updates to:
 
-- Keep the Continue Watching row up to date with how far the viewer got
+- Keep the Continue Watching row up to date — `status: "in_progress"` while the viewer is mid-watch, and `status: "up_next"` pointing at the next aired TV episode once they finish an episode (unaired episodes and specials are skipped, and the show leaves Continue Watching after the last aired episode)
 - Automatically remove the title from the watchlist once progress reaches 20% (for both movies and TV shows)
 - Mark the movie or episode complete once progress reaches 80% — and return `completedSeasons` when a TV episode crosses 80%. See [Completion rules](/guides/profile-context/media-profile-meta#completion-rules) for the full picture, or [`getSeasonState()`](/guides/profile-context/season-profile-meta) for per-episode detail within a season.
 
@@ -268,7 +268,7 @@ Choose the right call for where the watch came from:
 | Manual "Mark as watched" / "Mark as unwatched" button | [`markWatched()`](/sdk-reference/scrobble/mark-watched) / [`markUnwatched()`](/sdk-reference/scrobble/mark-unwatched) |
 | Backfilling watch history from an external service    | [`importHistory()`](/sdk-reference/profile-lists/import-history) with an `imported` source label                      |
 
-Watch history (`getHistory()` / `getTitles({ watched: true })`) returns one entry per watched title, ordered most recently watched first. Continue Watching (`getPlaybackItems()`) holds the viewer's live resume position.
+Watch history (`getHistory()` / `getTitles({ watched: true })`) returns one entry per watched title, ordered most recently watched first. Continue Watching (`getPlaybackItems()`) holds both live resume positions (`in_progress`) and queued next aired TV episodes (`up_next`).
 
 ---
 
@@ -276,7 +276,7 @@ Watch history (`getHistory()` / `getTitles({ watched: true })`) returns one entr
 
 Normal playback marks things watched on its own once progress reaches 80%. For a "Mark as watched" button (for viewers who saw something elsewhere), call **[`markWatched()`](/sdk-reference/scrobble/mark-watched)**.
 
-One call marks a movie, an entire TV show (every aired episode across regular seasons — specials excluded), a single season, or a single episode atomically, clears any in-progress Continue Watching entry within that scope, and **returns the title's updated `TitleState`** so your UI updates without refetching `getTitleState()`.
+One call marks a movie, an entire TV show (every aired episode across regular seasons — specials excluded), a single season, or a single episode atomically, clears any Continue Watching entry (`in_progress` or `up_next`) within that scope without creating a new `up_next` entry, and **returns the title's updated `TitleState`** so your UI updates without refetching `getTitleState()`.
 
 {/* sample: scrobbling-mark-watched */}
 
@@ -375,6 +375,7 @@ For a TV show, `season` and `episode` choose how much to undo: neither clears th
 ## Related reading
 
 - [Profile context](/guides/profile-context) — overview of lists, ratings, playback, and history
+- [Skip segments](/guides/media/segments) — adding Skip Intro, Skip Recap, and Next Episode markers alongside playback tracking
 - [Understanding Your Media State](/guides/profile-context/media-profile-meta) — how `getTitleState` reflects scrobble and mark updates
 - [`scrobble()` SDK Reference](/sdk-reference/scrobble/scrobble) — completion thresholds and watchlist side effects
 - [`markWatched()` SDK Reference](/sdk-reference/scrobble/mark-watched) · [`markUnwatched()` SDK Reference](/sdk-reference/scrobble/mark-unwatched)

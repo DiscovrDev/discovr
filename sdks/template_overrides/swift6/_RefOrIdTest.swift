@@ -110,7 +110,7 @@ final class RefOrIdTest: XCTestCase {
             posterPath: [:], backdropPath: [:], rating: .liked, watchlist: false, updatedAt: at
         )
         let playback = PlaybackItem(
-            id: "MV_550", ref: "MV_550@ctx", mediaType: .movie, title: "Fight Club",
+            id: "MV_550", ref: "MV_550@ctx", mediaType: .movie, status: .inProgress, title: "Fight Club",
             posterPath: [:], backdropPath: [:], createdAt: at
         )
         XCTAssertEqual(titleItem.refOrId, "MV_550@ctx")

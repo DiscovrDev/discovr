@@ -11,7 +11,7 @@ For TV shows, `season` and `episode` pick the scope:
 - Pass `season` to mark every aired episode of **that season**.
 - Pass `season` and `episode` to mark **that episode**.
 
-Any in-progress Continue Watching position within the marked scope is cleared automatically. Returns the title's updated `TitleState`, so you don't need to refetch `getTitleState`.
+Any Continue Watching entry (`in_progress` or `up_next`) within the marked scope is cleared automatically; manual marking does not create a new `up_next` entry. Returns the title's updated `TitleState`, so you don't need to refetch `getTitleState`.
 
 **Auth tier:** session — send your session token in `Authorization: Bearer`.
 
@@ -43,9 +43,11 @@ Any in-progress Continue Watching position within the marked scope is cleared au
 },
   "plays": 7,
   "playback": {
+  "status": "in_progress" /* PlaybackStatus: "in_progress", "up_next" */,
   "progress": 45.5,
   "season": 2,
   "episode": 5,
+  "reason": "string",
   "updatedAt": "string" /* date-time */
 },
   "providers": [

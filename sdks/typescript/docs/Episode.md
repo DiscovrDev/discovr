@@ -9,6 +9,7 @@ Name | Type
 ------------ | -------------
 `episodeTmdbId` | number
 `episodeNumber` | number
+`absoluteNumber` | number
 `name` | string
 `overview` | string
 `stillPath` | { [key: string]: string; }
@@ -31,6 +32,7 @@ import type { Episode } from 'discovr'
 const example = {
   "episodeTmdbId": 63056,
   "episodeNumber": 1,
+  "absoluteNumber": 1,
   "name": Winter Is Coming,
   "overview": null,
   "stillPath": {w185=https://cdn.example.com/w185/kqjL17yufvn9OVLyXYpvtyrFfak.jpg, w500=https://cdn.example.com/w500/kqjL17yufvn9OVLyXYpvtyrFfak.jpg, original=https://cdn.example.com/original/kqjL17yufvn9OVLyXYpvtyrFfak.jpg},

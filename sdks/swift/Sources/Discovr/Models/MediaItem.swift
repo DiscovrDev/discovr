@@ -15,6 +15,7 @@ public struct MediaItem: Sendable, Codable, ParameterConvertible, Hashable {
         case tv = "tv"
     }
     public static let ratingRule = NumericRule<Double>(minimum: 0, exclusiveMinimum: false, maximum: 10, exclusiveMaximum: false, multipleOf: nil)
+    public static let videosRule = ArrayRule(minItems: nil, maxItems: 20, uniqueItems: false)
     /** Unique identifier for the media item */
     public var id: String
     /** Title of the media item */
@@ -35,7 +36,8 @@ public struct MediaItem: Sendable, Codable, ParameterConvertible, Hashable {
     public var genres: [String]?
     /** Title logo image URLs (English preferred) keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`). `null` when the title has no logo. Always present on `hero` items. On row items it is added when the items are served, and is absent only if the catalogue couldn't be reached for that title; fetch the row's items again to fill it in.  */
     public var logoPath: [String: String]?
-    public var trailer: MediaItemTrailer?
+    /** The title's videos, as `getMediaAssets` returns them. Added to row and hero items when they are served, and absent only if the catalogue couldn't be reached for that title. */
+    public var videos: [MediaVideo]?
     /** Running time in minutes. Movies only, and absent when the catalogue has none. Added to row items when they are served. */
     public var runtime: Int?
     /** How many seasons the show has. TV only, and absent when the catalogue has none. Added to row items when they are served. */
@@ -45,7 +47,7 @@ public struct MediaItem: Sendable, Codable, ParameterConvertible, Hashable {
     /** This item's `id` with the place it was shown attached.  Prefer it wherever you'd pass this item's `id` onward — opening its detail screen, adding it to a list, scrobbling it. It works exactly like the `id` and sharpens the user's recommendations. Use it for the profile it was returned to; for anything you share, use the `id`.  A bare `id` always works; `ref` is never required.  */
     public var ref: String?
 
-    public init(id: String, title: String, overview: String?, posterPath: [String: String]? = nil, backdropPath: [String: String]? = nil, mediaType: MediaType, year: Int? = nil, rating: Double? = nil, genres: [String]? = nil, logoPath: [String: String]? = nil, trailer: MediaItemTrailer? = nil, runtime: Int? = nil, numberOfSeasons: Int? = nil, type: MediaItemType, ref: String? = nil) {
+    public init(id: String, title: String, overview: String?, posterPath: [String: String]? = nil, backdropPath: [String: String]? = nil, mediaType: MediaType, year: Int? = nil, rating: Double? = nil, genres: [String]? = nil, logoPath: [String: String]? = nil, videos: [MediaVideo]? = nil, runtime: Int? = nil, numberOfSeasons: Int? = nil, type: MediaItemType, ref: String? = nil) {
         self.id = id
         self.title = title
         self.overview = overview
@@ -56,7 +58,7 @@ public struct MediaItem: Sendable, Codable, ParameterConvertible, Hashable {
         self.rating = rating
         self.genres = genres
         self.logoPath = logoPath
-        self.trailer = trailer
+        self.videos = videos
         self.runtime = runtime
         self.numberOfSeasons = numberOfSeasons
         self.type = type
@@ -74,7 +76,7 @@ public struct MediaItem: Sendable, Codable, ParameterConvertible, Hashable {
         case rating
         case genres
         case logoPath = "logo_path"
-        case trailer
+        case videos
         case runtime
         case numberOfSeasons = "number_of_seasons"
         case type
@@ -95,7 +97,7 @@ public struct MediaItem: Sendable, Codable, ParameterConvertible, Hashable {
         try container.encodeIfPresent(rating, forKey: .rating)
         try container.encodeIfPresent(genres, forKey: .genres)
         try container.encodeIfPresent(logoPath, forKey: .logoPath)
-        try container.encodeIfPresent(trailer, forKey: .trailer)
+        try container.encodeIfPresent(videos, forKey: .videos)
         try container.encodeIfPresent(runtime, forKey: .runtime)
         try container.encodeIfPresent(numberOfSeasons, forKey: .numberOfSeasons)
         try container.encode(type, forKey: .type)

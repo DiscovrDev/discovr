@@ -93,4 +93,113 @@ open class PagesAPI {
 
         return localVariableRequestBuilder.init(method: "GET", URLString: (localVariableUrlComponents?.string ?? localVariableURLString), parameters: localVariableParameters, headers: localVariableHeaderParameters, requiresAuthentication: true, apiConfiguration: apiConfiguration)
     }
+
+    /**
+     * enum for parameter mediaType
+     */
+    public enum MediaType_listGenrePages: String, Sendable, CaseIterable {
+        case movie = "movie"
+        case tv = "tv"
+        case all = "all"
+    }
+
+    /**
+     List genre pages
+     
+     - parameter mediaType: (query) Media type scope for the returned genre pages (&#x60;movie&#x60;, &#x60;tv&#x60;, or &#x60;all&#x60;). Defaults to &#x60;all&#x60;. (optional, default to .all)
+     - parameter apiConfiguration: The configuration for the http request.
+     - returns: GenrePagesResponse
+     */
+    @available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 6.0, *)
+    open class func listGenrePages(mediaType: MediaType_listGenrePages? = nil, apiConfiguration: DiscovrAPIConfiguration = DiscovrAPIConfiguration.shared) async throws(ErrorResponse) -> GenrePagesResponse {
+        return try await listGenrePagesWithRequestBuilder(mediaType: mediaType, apiConfiguration: apiConfiguration).execute().body
+    }
+
+    /**
+     List genre pages
+     - GET /pages/genres
+     - Returns the catalog of genre pages for a media type in stable order.  Each tile carries a permanent `page_id` you can open with `GET /pages/{pageId}` (or pass the tile directly to `getPage(tile)` in the SDK) without loading Home first — useful for deep links, widgets, shortcuts, or Apple TV Top Shelf modes.  Because a genre page differs by media type (\"Romance\" under Movies is distinct from \"Romance\" under Series), pass `mediaType` to choose the catalog. Items carry no profile-bound `ref`.  **Auth tier:** identity — send your refresh token in `Authorization: Bearer`. Works before a profile is selected. 
+     - Bearer Token:
+       - type: http
+       - name: BearerAuth
+     - parameter mediaType: (query) Media type scope for the returned genre pages (&#x60;movie&#x60;, &#x60;tv&#x60;, or &#x60;all&#x60;). Defaults to &#x60;all&#x60;. (optional, default to .all)
+     - parameter apiConfiguration: The configuration for the http request.
+     - returns: RequestBuilder<GenrePagesResponse> 
+     */
+    open class func listGenrePagesWithRequestBuilder(mediaType: MediaType_listGenrePages? = nil, apiConfiguration: DiscovrAPIConfiguration = DiscovrAPIConfiguration.shared) -> RequestBuilder<GenrePagesResponse> {
+        let localVariablePath = "/pages/genres"
+        let localVariableURLString = apiConfiguration.basePath + localVariablePath
+        let localVariableParameters: [String: any Sendable]? = nil
+
+        var localVariableUrlComponents = URLComponents(string: localVariableURLString)
+        localVariableUrlComponents?.queryItems = APIHelper.mapValuesToQueryItems([
+            "mediaType": (wrappedValue: mediaType?.asParameter(codableHelper: apiConfiguration.codableHelper), isExplode: true),
+        ])
+
+        let localVariableNillableHeaders: [String: (any Sendable)?] = [
+            :
+        ]
+
+        let localVariableHeaderParameters = APIHelper.rejectNilHeaders(localVariableNillableHeaders)
+
+        let localVariableRequestBuilder: RequestBuilder<GenrePagesResponse>.Type = apiConfiguration.requestBuilderFactory.getBuilder()
+
+        return localVariableRequestBuilder.init(method: "GET", URLString: (localVariableUrlComponents?.string ?? localVariableURLString), parameters: localVariableParameters, headers: localVariableHeaderParameters, requiresAuthentication: true, apiConfiguration: apiConfiguration)
+    }
+
+    /**
+     * enum for parameter mediaType
+     */
+    public enum MediaType_listProviderPages: String, Sendable, CaseIterable {
+        case movie = "movie"
+        case tv = "tv"
+        case all = "all"
+    }
+
+    /**
+     List provider pages
+     
+     - parameter mediaType: (query) Media type filter applied to each returned provider page (&#x60;movie&#x60;, &#x60;tv&#x60;, or &#x60;all&#x60;). Defaults to &#x60;all&#x60;. (optional, default to .all)
+     - parameter limit: (query) Maximum number of provider pages to return (1–50, default 20). (optional, default to 20)
+     - parameter apiConfiguration: The configuration for the http request.
+     - returns: ProviderPagesResponse
+     */
+    @available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 6.0, *)
+    open class func listProviderPages(mediaType: MediaType_listProviderPages? = nil, limit: Int? = nil, apiConfiguration: DiscovrAPIConfiguration = DiscovrAPIConfiguration.shared) async throws(ErrorResponse) -> ProviderPagesResponse {
+        return try await listProviderPagesWithRequestBuilder(mediaType: mediaType, limit: limit, apiConfiguration: apiConfiguration).execute().body
+    }
+
+    /**
+     List provider pages
+     - GET /pages/providers
+     - Returns streaming-service pages for the signed-in account's saved providers, in saved order.  Each tile carries a permanent `page_id` you can open with `GET /pages/{pageId}` (or pass the tile directly to `getPage(tile)` in the SDK) and square logo URLs in `paths`. Returns an empty `items` array when the account has no saved streaming services.  **Auth tier:** identity — send your refresh token in `Authorization: Bearer`. Works before a profile is selected. 
+     - Bearer Token:
+       - type: http
+       - name: BearerAuth
+     - parameter mediaType: (query) Media type filter applied to each returned provider page (&#x60;movie&#x60;, &#x60;tv&#x60;, or &#x60;all&#x60;). Defaults to &#x60;all&#x60;. (optional, default to .all)
+     - parameter limit: (query) Maximum number of provider pages to return (1–50, default 20). (optional, default to 20)
+     - parameter apiConfiguration: The configuration for the http request.
+     - returns: RequestBuilder<ProviderPagesResponse> 
+     */
+    open class func listProviderPagesWithRequestBuilder(mediaType: MediaType_listProviderPages? = nil, limit: Int? = nil, apiConfiguration: DiscovrAPIConfiguration = DiscovrAPIConfiguration.shared) -> RequestBuilder<ProviderPagesResponse> {
+        let localVariablePath = "/pages/providers"
+        let localVariableURLString = apiConfiguration.basePath + localVariablePath
+        let localVariableParameters: [String: any Sendable]? = nil
+
+        var localVariableUrlComponents = URLComponents(string: localVariableURLString)
+        localVariableUrlComponents?.queryItems = APIHelper.mapValuesToQueryItems([
+            "mediaType": (wrappedValue: mediaType?.asParameter(codableHelper: apiConfiguration.codableHelper), isExplode: true),
+            "limit": (wrappedValue: limit?.asParameter(codableHelper: apiConfiguration.codableHelper), isExplode: true),
+        ])
+
+        let localVariableNillableHeaders: [String: (any Sendable)?] = [
+            :
+        ]
+
+        let localVariableHeaderParameters = APIHelper.rejectNilHeaders(localVariableNillableHeaders)
+
+        let localVariableRequestBuilder: RequestBuilder<ProviderPagesResponse>.Type = apiConfiguration.requestBuilderFactory.getBuilder()
+
+        return localVariableRequestBuilder.init(method: "GET", URLString: (localVariableUrlComponents?.string ?? localVariableURLString), parameters: localVariableParameters, headers: localVariableHeaderParameters, requiresAuthentication: true, apiConfiguration: apiConfiguration)
+    }
 }

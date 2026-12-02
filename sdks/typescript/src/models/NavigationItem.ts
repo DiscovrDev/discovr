@@ -45,14 +45,14 @@ export interface NavigationItem {
      * @type {{ [key: string]: string; }}
      * @memberof NavigationItem
      */
-    verticalPath?: { [key: string]: string; };
+    verticalPath?: { [key: string]: string; } | null;
     /**
      * Horizontal tile image URLs keyed by size: `original` (1080×608) and `thumbnail` (540×304), pre-rendered at build time.
      * 
      * @type {{ [key: string]: string; }}
      * @memberof NavigationItem
      */
-    horizontalPath?: { [key: string]: string; };
+    horizontalPath?: { [key: string]: string; } | null;
     /**
      * ID of the page this navigation item links to
      * @type {string}

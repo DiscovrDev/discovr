@@ -1,0 +1,49 @@
+---
+title: "clearProfile()"
+description: "Leave the active profile without signing out"
+---
+
+Clears the currently selected profile and drops cached profile responses while keeping the account signed in. Your onAuthStateChanged handler fires with signedIn true and a null profileId — handy when a shared TV or mobile app returns to a 'Who's watching?' picker after hours in the background or when switching viewers before a new profile is chosen.
+
+## Signature
+
+<CodeGroup>
+
+```typescript TypeScript
+clearProfile(): void
+```
+
+```kotlin Kotlin
+suspend fun clearProfile()
+```
+
+```swift Swift
+func clearProfile() async
+```
+
+</CodeGroup>
+
+## Returns
+
+`void` — Nothing. The account stays signed in, ready for selectProfile().
+
+## Example
+
+<CodeGroup>
+
+```typescript TypeScript
+// Return to "Who's watching?" without signing out
+client.clearProfile();
+```
+
+```kotlin Kotlin
+// Return to "Who's watching?" without signing out
+client.clearProfile()
+```
+
+```swift Swift
+// Return to "Who's watching?" without signing out
+await client.clearProfile()
+```
+
+</CodeGroup>

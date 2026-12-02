@@ -127,6 +127,48 @@ let client = await DiscovrClient(clientId: "YOUR_CLIENT_ID", rememberProfile: tr
 
 With it on, the launch reports the last profile's `profileId`, and your handler goes straight to browsing. Route on that value, or on [`getActiveProfileId()`](/sdk-reference/authentication/get-active-profile-id), rather than on `hasActiveProfile()`. The session credential only lasts 30 minutes, so after a longer gap `hasActiveProfile()` is `false` until the first request renews it, which the SDK does for you.
 
+### Suspended apps and runtime toggles
+
+Mobile and TV operating systems often keep apps suspended in memory for hours rather than cold-launching them, so `rememberProfile: false` alone won't prompt "Who's watching?" when someone wakes the TV hours later. Call [`clearProfile()`](/sdk-reference/authentication/clear-profile) when your app returns from a long background break (or when the user taps "Switch Profile") to drop the active profile and cached pages while keeping the account signed in.
+
+If you offer a "Skip profile picker" setting inside your app, toggle it at runtime with [`setRememberProfile()`](/sdk-reference/authentication/set-remember-profile) — the SDK updates stored state immediately without recreating the client:
+
+{/* sample: profiles-clear-and-remember */}
+
+<CodeGroup>
+
+```typescript TypeScript
+// Update "remember profile" from a Settings toggle without recreating the client
+client.setRememberProfile(skipPicker);
+
+// Returning to "Who's watching?" after hours in the background (without signing out)
+if (!client.getRememberProfile()) {
+	client.clearProfile();
+}
+```
+
+```kotlin Kotlin
+// Update "remember profile" from a Settings toggle without recreating the client
+client.setRememberProfile(skipPicker)
+
+// Returning to "Who's watching?" after hours in the background (without signing out)
+if (!client.rememberProfile) {
+    client.clearProfile()
+}
+```
+
+```swift Swift
+// Update "remember profile" from a Settings toggle without recreating the client
+await client.setRememberProfile(skipPicker)
+
+// Returning to "Who's watching?" after hours in the background (without signing out)
+if await !client.rememberProfile {
+    await client.clearProfile()
+}
+```
+
+</CodeGroup>
+
 Signing out forgets the profile either way. See [Signing out](/guides/authentication/signing-out).
 
 ## Related

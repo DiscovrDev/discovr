@@ -1,0 +1,55 @@
+---
+title: "setRememberProfile()"
+description: "Toggle whether the active profile is remembered between launches"
+---
+
+Updates the rememberProfile preference at runtime and saves the change immediately. Turn it on to keep the active profile across app launches (for example from a 'Skip profile picker' setting); turn it off to clear the stored profile right away while keeping the account signed in. Read the current setting with getRememberProfile() in TypeScript or rememberProfile in Kotlin and Swift.
+
+## Signature
+
+<CodeGroup>
+
+```typescript TypeScript
+setRememberProfile(enabled: boolean): void
+```
+
+```kotlin Kotlin
+fun setRememberProfile(enabled: Boolean)
+```
+
+```swift Swift
+func setRememberProfile(_ enabled: Bool) async
+```
+
+</CodeGroup>
+
+## Parameters
+
+| Name    | Type      | Required | Description                                                                              |
+| ------- | --------- | -------- | ---------------------------------------------------------------------------------------- |
+| enabled | `boolean` | Yes      | true to resume the active profile on the next launch; false to ask who's watching again. |
+
+## Returns
+
+`void` — Nothing. Stored profile state is updated immediately.
+
+## Example
+
+<CodeGroup>
+
+```typescript TypeScript
+client.setRememberProfile(true);
+console.log(client.getRememberProfile()); // true
+```
+
+```kotlin Kotlin
+client.setRememberProfile(true)
+println(client.rememberProfile) // true
+```
+
+```swift Swift
+await client.setRememberProfile(true)
+print(await client.rememberProfile) // true
+```
+
+</CodeGroup>

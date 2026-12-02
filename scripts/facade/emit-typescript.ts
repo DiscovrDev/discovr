@@ -59,6 +59,7 @@ export function generateTypeScript(ops: ParsedOperation[]): string {
 				lines.push(`      ${ttlMs},`);
 				lines.push(`      options?.bypassCache,`);
 				lines.push(`      () => ${call},`);
+				if (tier === "session") lines.push(`      true,`);
 				lines.push(`    );`);
 			} else if (isAsync) {
 				lines.push(`    const result = await ${call};`);

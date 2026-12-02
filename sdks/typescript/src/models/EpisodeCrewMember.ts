@@ -48,7 +48,7 @@ export interface EpisodeCrewMember {
      * @type {{ [key: string]: string; }}
      * @memberof EpisodeCrewMember
      */
-    profilePath?: { [key: string]: string; };
+    profilePath?: { [key: string]: string; } | null;
 }
 
 /**

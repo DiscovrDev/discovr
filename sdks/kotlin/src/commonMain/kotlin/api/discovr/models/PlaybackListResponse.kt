@@ -22,9 +22,9 @@ import kotlinx.serialization.descriptors.*
 import kotlinx.serialization.encoding.*
 
 /**
- * Paginated list of items with live playback progress.
+ * Paginated list of Continue Watching items (`in_progress` and `up_next`), ordered most recently updated first.
  *
- * @param items Array of playback items.
+ * @param items Array of Continue Watching items (`in_progress` and `up_next`), ordered by `updatedAt` descending.
  * @param hasMore Whether there are more items available.
  * @param nextPageToken Opaque token to fetch the next page of results.
  */
@@ -32,7 +32,7 @@ import kotlinx.serialization.encoding.*
 
 data class PlaybackListResponse (
 
-    /* Array of playback items. */
+    /* Array of Continue Watching items (`in_progress` and `up_next`), ordered by `updatedAt` descending. */
     @SerialName(value = "items") @Required val items: kotlin.collections.List<PlaybackItem>,
 
     /* Whether there are more items available. */

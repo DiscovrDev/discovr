@@ -6,6 +6,7 @@ Method | HTTP request | Description
 ------------- | ------------- | -------------
 [**getMedia**](MediaAPI.md#getmedia) | **GET** /media/{mediaId} | Get media details
 [**getMediaAssets**](MediaAPI.md#getmediaassets) | **GET** /media/{mediaId}/assets | Get media assets
+[**getMediaSegments**](MediaAPI.md#getmediasegments) | **GET** /media/{mediaId}/segments | Get skip segments
 [**getSeasonDetails**](MediaAPI.md#getseasondetails) | **GET** /media/{mediaId}/seasons/{seasonNumber} | Get TV season details
 [**getSimilarRecommendations**](MediaAPI.md#getsimilarrecommendations) | **GET** /media/{mediaId}/similar | Get similar titles
 
@@ -67,7 +68,7 @@ Name | Type | Description  | Notes
 
 Get media assets
 
-Returns the best-available poster, backdrop, logo, and trailer for a title — one resolved URL per asset type. Uses English/language-neutral preference for images, and picks the best official trailer when one is available.  Row items already carry `logo_path` and `trailer` when they are served, so you only need this for a title you reached some other way, such as search.  **Auth tier:** session — send your session token in `Authorization: Bearer`. The response is generic catalog metadata, but the call needs a profile: the title you open is attributed to it. 
+Returns the best-available poster, backdrop and logo for a title (one resolved image per type, preferring English or language-neutral images), and its videos.  Row and hero items already carry `logo_path` and `videos` when they are served, so you only need this for a title you reached some other way, such as search.  **Auth tier:** session — send your session token in `Authorization: Bearer`. The response is generic catalog metadata, but the call needs a profile: the title you open is attributed to it. 
 
 ### Example
 ```swift
@@ -98,6 +99,62 @@ Name | Type | Description  | Notes
 ### Return type
 
 [**MediaAssetsResponse**](MediaAssetsResponse.md)
+
+### Authorization
+
+[BearerAuth](../README.md#BearerAuth)
+
+### HTTP request headers
+
+ - **Content-Type**: Not defined
+ - **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+# **getMediaSegments**
+```swift
+    open class func getMediaSegments(mediaId: String, season: Int? = nil, episode: Int? = nil, durationMs: Int? = nil, completion: @escaping (_ data: SkipSegmentsResponse?, _ error: Error?) -> Void)
+```
+
+Get skip segments
+
+Returns timestamped skip markers (intro, recap, outro/credits, preview, and post-credits) for a TV episode or movie so your player can offer Skip buttons or trigger Next Episode prompts.  For TV shows (`TV_<id>`), both `season` and `episode` are required. For movies (`MV_<id>`), omit both.  An empty `segments` array is a normal response when no markers are available for a title — hide skip controls rather than treating it as an error. Passing `durationMs` when your player knows the media duration improves timestamp accuracy across different cuts or releases.  **Auth tier:** session — send your session token in `Authorization: Bearer`. 
+
+### Example
+```swift
+import Discovr
+
+// Initialize DiscovrClient (public entry point)
+let discovr = DiscovrClient(clientId: "your-client-id")
+// Or manually configure: DiscovrAPI.customHeaders = ["Authorization": "Bearer YOUR TOKEN"]
+
+let mediaId: String = "mediaId_example" // The unique identifier of the media item. Use `MV_<id>` for movies or `TV_<id>` for TV shows (e.g., `MV_533535`, `TV_1396`).  Also accepts an item's `ref` in place of the id. Prefer the `ref` when you have one — it resolves to the same title and sharpens the user's recommendations. 
+let season: Int = 987 // Season number (0 for specials). Required for TV shows (`TV_*`); omit for movies (`MV_*`). (optional)
+let episode: Int = 987 // Episode number within the season (starting at 1). Required for TV shows (`TV_*`); omit for movies (`MV_*`). (optional)
+let durationMs: Int = 987 // Optional media duration in milliseconds as reported by the player, used to improve timestamp alignment across different cuts or releases. (optional)
+
+Task {
+    do {
+        let result = try await discovr.getMediaSegments(mediaId: mediaId, season: season, episode: episode, durationMs: durationMs)
+        dump(result)
+    } catch {
+        print(error)
+    }
+}
+```
+
+### Parameters
+
+Name | Type | Description  | Notes
+------------- | ------------- | ------------- | -------------
+ **mediaId** | **String** | The unique identifier of the media item. Use &#x60;MV_&lt;id&gt;&#x60; for movies or &#x60;TV_&lt;id&gt;&#x60; for TV shows (e.g., &#x60;MV_533535&#x60;, &#x60;TV_1396&#x60;).  Also accepts an item&#39;s &#x60;ref&#x60; in place of the id. Prefer the &#x60;ref&#x60; when you have one — it resolves to the same title and sharpens the user&#39;s recommendations.  | 
+ **season** | **Int** | Season number (0 for specials). Required for TV shows (&#x60;TV_*&#x60;); omit for movies (&#x60;MV_*&#x60;). | [optional] 
+ **episode** | **Int** | Episode number within the season (starting at 1). Required for TV shows (&#x60;TV_*&#x60;); omit for movies (&#x60;MV_*&#x60;). | [optional] 
+ **durationMs** | **Int** | Optional media duration in milliseconds as reported by the player, used to improve timestamp alignment across different cuts or releases. | [optional] 
+
+### Return type
+
+[**SkipSegmentsResponse**](SkipSegmentsResponse.md)
 
 ### Authorization
 

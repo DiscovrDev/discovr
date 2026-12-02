@@ -48,7 +48,7 @@ export interface EpisodeGuestStar {
      * @type {{ [key: string]: string; }}
      * @memberof EpisodeGuestStar
      */
-    profilePath?: { [key: string]: string; };
+    profilePath?: { [key: string]: string; } | null;
 }
 
 /**

@@ -13,64 +13,62 @@
  */
 
 import { mapValues } from '../runtime';
+import type { NavigationItem } from './NavigationItem';
+import {
+    NavigationItemFromJSON,
+    NavigationItemFromJSONTyped,
+    NavigationItemToJSON,
+    NavigationItemToJSONTyped,
+} from './NavigationItem';
+
 /**
- * The best trailer or clip for this title, picked from the available videos — prefers official YouTube trailers, then teasers, then clips, then the first available video.
- * 
+ * Ordered list of genre navigation pages for a media type.
  * @export
- * @interface MediaAssetsTrailer
+ * @interface GenrePagesResponse
  */
-export interface MediaAssetsTrailer {
+export interface GenrePagesResponse {
     /**
-     * YouTube video identifier — append to `https://www.youtube.com/watch?v=` to play.
-     * @type {string}
-     * @memberof MediaAssetsTrailer
+     * Genre navigation tiles in stable order, each carrying a permanent `page_id`.
+     * @type {Array<NavigationItem>}
+     * @memberof GenrePagesResponse
      */
-    key: string;
-    /**
-     * Full YouTube watch URL for this trailer.
-     * @type {string}
-     * @memberof MediaAssetsTrailer
-     */
-    url: string;
+    items: Array<NavigationItem>;
 }
 
 /**
- * Check if a given object implements the MediaAssetsTrailer interface.
+ * Check if a given object implements the GenrePagesResponse interface.
  */
-export function instanceOfMediaAssetsTrailer(value: object): value is MediaAssetsTrailer {
-    if (!('key' in value) || value['key'] === undefined) return false;
-    if (!('url' in value) || value['url'] === undefined) return false;
+export function instanceOfGenrePagesResponse(value: object): value is GenrePagesResponse {
+    if (!('items' in value) || value['items'] === undefined) return false;
     return true;
 }
 
-export function MediaAssetsTrailerFromJSON(json: any): MediaAssetsTrailer {
-    return MediaAssetsTrailerFromJSONTyped(json, false);
+export function GenrePagesResponseFromJSON(json: any): GenrePagesResponse {
+    return GenrePagesResponseFromJSONTyped(json, false);
 }
 
-export function MediaAssetsTrailerFromJSONTyped(json: any, ignoreDiscriminator: boolean): MediaAssetsTrailer {
+export function GenrePagesResponseFromJSONTyped(json: any, ignoreDiscriminator: boolean): GenrePagesResponse {
     if (json == null) {
         return json;
     }
     return {
         
-        'key': json['key'],
-        'url': json['url'],
+        'items': ((json['items'] as Array<any>).map(NavigationItemFromJSON)),
     };
 }
 
-export function MediaAssetsTrailerToJSON(json: any): MediaAssetsTrailer {
-    return MediaAssetsTrailerToJSONTyped(json, false);
+export function GenrePagesResponseToJSON(json: any): GenrePagesResponse {
+    return GenrePagesResponseToJSONTyped(json, false);
 }
 
-export function MediaAssetsTrailerToJSONTyped(value?: MediaAssetsTrailer | null, ignoreDiscriminator: boolean = false): any {
+export function GenrePagesResponseToJSONTyped(value?: GenrePagesResponse | null, ignoreDiscriminator: boolean = false): any {
     if (value == null) {
         return value;
     }
 
     return {
         
-        'key': value['key'],
-        'url': value['url'],
+        'items': ((value['items'] as Array<any>).map(NavigationItemToJSON)),
     };
 }
 

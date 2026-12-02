@@ -41,6 +41,8 @@ interface CacheEntry {
 	value: unknown;
 	/** `null` = no TTL — live until explicitly invalidated or the cache is cleared. */
 	expiresAt: number | null;
+	/** Snapshot ID active when a `sessionScoped` entry was cached, if known. */
+	snapshotId: string | null;
 }
 
 export interface DiscovrCacheConfig {
@@ -57,12 +59,28 @@ export interface DiscovrCacheConfig {
 	 * `selectProfile`, `switchProfile`) occurred in between.
 	 */
 	retryScope?: () => string | null;
+	/**
+	 * Optional getter for the active recommendation `snapshotId` used to tag
+	 * `sessionScoped` cache entries on commit so snapshot rotations performed
+	 * by uncached calls are detected synchronously on subsequent cache hits.
+	 */
+	currentSnapshot?: () => string | null;
+	/**
+	 * Optional session-liveness guard called before serving a cached hit for a
+	 * session-scoped operation (`sessionScoped = true`). Must be a fast no-op
+	 * while the session token is fresh; when expired, renews the session token.
+	 * Returns the active `snapshotId` (or rotated `snapshotId` when `currentSnapshot`
+	 * is omitted), or `null` when unchanged / no active profile.
+	 */
+	ensureSessionFresh?: () => Promise<string | null>;
 }
 
 export class _DiscovrCache {
 	private readonly enabled: boolean;
 	private readonly timeoutMs: number;
 	private readonly retryScope?: () => string | null;
+	private readonly currentSnapshot?: () => string | null;
+	private readonly ensureSessionFresh?: () => Promise<string | null>;
 	private readonly entries = new Map<string, CacheEntry>();
 	private readonly inFlight = new Map<string, { promise: Promise<unknown>; token: number }>();
 	/**
@@ -93,6 +111,8 @@ export class _DiscovrCache {
 		this.enabled = config.enabled ?? true;
 		this.timeoutMs = config.timeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS;
 		this.retryScope = config.retryScope;
+		this.currentSnapshot = config.currentSnapshot;
+		this.ensureSessionFresh = config.ensureSessionFresh;
 	}
 
 	/**
@@ -111,6 +131,9 @@ export class _DiscovrCache {
 	 * @param bypass Skip the cache read (and any in-flight dedup) for this
 	 *   call, but still refresh the stored entry with the result — a "force
 	 *   refresh" that also warms the cache for the next normal call.
+	 * @param sessionScoped When true, cache hits verify session liveness via
+	 *   `ensureSessionFresh` before returning, preventing stale hits after the
+	 *   session token expires.
 	 */
 	async wrap<T>(
 		operationId: string,
@@ -118,6 +141,7 @@ export class _DiscovrCache {
 		ttlMs: number | undefined,
 		bypass: boolean | undefined,
 		fetcher: () => Promise<T>,
+		sessionScoped = false,
 	): Promise<T> {
 		if (!this.enabled) return fetcher();
 
@@ -125,7 +149,7 @@ export class _DiscovrCache {
 		const startScope = this.retryScope?.() ?? null;
 		const startNonRetryableGen = this.nonRetryableGeneration;
 		try {
-			return await this.wrapAttempt(key, ttlMs, bypass, fetcher);
+			return await this.wrapAttempt(key, ttlMs, bypass, fetcher, sessionScoped);
 		} catch (err) {
 			const currentScope = this.retryScope?.() ?? null;
 			if (
@@ -134,7 +158,7 @@ export class _DiscovrCache {
 				startScope !== null &&
 				currentScope === startScope
 			) {
-				return this.wrapAttempt(key, ttlMs, bypass, fetcher);
+				return this.wrapAttempt(key, ttlMs, bypass, fetcher, sessionScoped);
 			}
 			throw err;
 		}
@@ -145,13 +169,42 @@ export class _DiscovrCache {
 		ttlMs: number | undefined,
 		bypass: boolean | undefined,
 		fetcher: () => Promise<T>,
+		sessionScoped: boolean,
 	): Promise<T> {
-		const now = Date.now();
+		let now = Date.now();
 
 		if (!bypass) {
-			const cached = this.entries.get(key);
+			let cached = this.entries.get(key);
 			if (cached && (cached.expiresAt === null || cached.expiresAt > now)) {
-				return cached.value as T;
+				const scopeMissingBefore =
+					sessionScoped && this.retryScope !== undefined && this.retryScope() === null;
+				if (!scopeMissingBefore) {
+					let freshSnapshot: string | null = null;
+					if (sessionScoped && this.ensureSessionFresh) {
+						const cachedSnapshotId = cached.snapshotId;
+						freshSnapshot = await this.ensureSessionFresh();
+						if (
+							freshSnapshot !== null &&
+							(cachedSnapshotId === null || freshSnapshot !== cachedSnapshotId)
+						) {
+							this.clearForSnapshot(freshSnapshot, true);
+						}
+						now = Date.now();
+						cached = this.entries.get(key);
+					}
+					const scopeMissingAfter =
+						sessionScoped && this.retryScope !== undefined && this.retryScope() === null;
+					if (
+						!scopeMissingAfter &&
+						cached &&
+						(cached.expiresAt === null || cached.expiresAt > now) &&
+						(cached.snapshotId === null ||
+							freshSnapshot === null ||
+							cached.snapshotId === freshSnapshot)
+					) {
+						return cached.value as T;
+					}
+				}
 			}
 			const pending = this.inFlight.get(key);
 			if (pending) return pending.promise as Promise<T>;
@@ -171,7 +224,11 @@ export class _DiscovrCache {
 				if (this.generation !== generation) {
 					throw new DiscovrCacheStaleGenerationError();
 				}
-				this.entries.set(key, { value, expiresAt: ttlMs !== undefined ? now + ttlMs : null });
+				this.entries.set(key, {
+					value,
+					expiresAt: ttlMs !== undefined ? now + ttlMs : null,
+					snapshotId: sessionScoped ? (this.currentSnapshot?.() ?? null) : null,
+				});
 				this.evictIfNeeded();
 				return value;
 			} finally {

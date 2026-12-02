@@ -1,10 +1,9 @@
-# MediaAssetsTrailer
+# GenrePagesResponse
 
 ## Properties
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
-**key** | **String** | YouTube video identifier — append to &#x60;https://www.youtube.com/watch?v&#x3D;&#x60; to play. | 
-**url** | **String** | Full YouTube watch URL for this trailer. | 
+**items** | [NavigationItem] | Genre navigation tiles in stable order, each carrying a permanent &#x60;page_id&#x60;. | 
 
 [[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)
 

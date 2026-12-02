@@ -48,6 +48,21 @@ open class _DiscovrClientBase: @unchecked Sendable {
         return try await self._call { try await DiscovrAPI.signOutSession(apiConfiguration: self._identityConfig) }
     }
 
+    public func listGenrePages(mediaType: DiscovrAPI.MediaType_listGenrePages? = nil, bypassCache: Bool = false) async throws -> GenrePagesResponse {
+        return try await _cache.wrap(
+            operationId: "listGenrePages",
+            keyParams: ["mediaType": String(describing: mediaType)],
+            ttlSeconds: 3600.0,
+            bypass: bypassCache
+        ) {
+            try await self._call { try await DiscovrAPI.listGenrePages(mediaType: mediaType, apiConfiguration: self._identityConfig) }
+        }
+    }
+
+    public func listProviderPages(mediaType: DiscovrAPI.MediaType_listProviderPages? = nil, limit: Int? = nil) async throws -> ProviderPagesResponse {
+        return try await self._call { try await DiscovrAPI.listProviderPages(mediaType: mediaType, limit: limit, apiConfiguration: self._identityConfig) }
+    }
+
     public func getProfiles(bypassCache: Bool = false) async throws -> GetProfilesResponse {
         return try await _cache.wrap(
             operationId: "getProfiles",
@@ -99,7 +114,8 @@ open class _DiscovrClientBase: @unchecked Sendable {
             operationId: "createPage",
             keyParams: ["pageFilters": String(describing: pageFilters)],
             ttlSeconds: nil,
-            bypass: bypassCache
+            bypass: bypassCache,
+            sessionScoped: true
         ) {
             try await self._call { try await DiscovrAPI.createPage(createPagePayload: CreatePagePayload(pageFilters: pageFilters), apiConfiguration: self._sessionConfig) }
         }
@@ -110,7 +126,8 @@ open class _DiscovrClientBase: @unchecked Sendable {
             operationId: "getPage",
             keyParams: ["pageId": String(describing: pageId)],
             ttlSeconds: nil,
-            bypass: bypassCache
+            bypass: bypassCache,
+            sessionScoped: true
         ) {
             try await self._call { try await DiscovrAPI.getPage(pageId: pageId, apiConfiguration: self._sessionConfig) }
         }
@@ -121,7 +138,8 @@ open class _DiscovrClientBase: @unchecked Sendable {
             operationId: "getRows",
             keyParams: ["pageId": String(describing: pageId), "nextPageToken": String(describing: nextPageToken), "limit": String(describing: limit)],
             ttlSeconds: nil,
-            bypass: bypassCache
+            bypass: bypassCache,
+            sessionScoped: true
         ) {
             try await self._call { try await DiscovrAPI.getRows(pageId: pageId, nextPageToken: nextPageToken, limit: limit, apiConfiguration: self._sessionConfig) }
         }
@@ -132,7 +150,8 @@ open class _DiscovrClientBase: @unchecked Sendable {
             operationId: "getRow",
             keyParams: ["pageId": String(describing: pageId), "rowId": String(describing: rowId)],
             ttlSeconds: nil,
-            bypass: bypassCache
+            bypass: bypassCache,
+            sessionScoped: true
         ) {
             try await self._call { try await DiscovrAPI.getRow(pageId: pageId, rowId: rowId, apiConfiguration: self._sessionConfig) }
         }
@@ -143,7 +162,8 @@ open class _DiscovrClientBase: @unchecked Sendable {
             operationId: "getRowItems",
             keyParams: ["pageId": String(describing: pageId), "rowId": String(describing: rowId), "nextPageToken": String(describing: nextPageToken), "limit": String(describing: limit)],
             ttlSeconds: nil,
-            bypass: bypassCache
+            bypass: bypassCache,
+            sessionScoped: true
         ) {
             try await self._call { try await DiscovrAPI.getRowItems(pageId: pageId, rowId: rowId, nextPageToken: nextPageToken, limit: limit, apiConfiguration: self._sessionConfig) }
         }
@@ -215,7 +235,8 @@ open class _DiscovrClientBase: @unchecked Sendable {
             operationId: "getMedia",
             keyParams: ["mediaId": String(describing: mediaId)],
             ttlSeconds: nil,
-            bypass: bypassCache
+            bypass: bypassCache,
+            sessionScoped: true
         ) {
             try await self._call { try await DiscovrAPI.getMedia(mediaId: mediaId, apiConfiguration: self._sessionConfig) }
         }
@@ -226,9 +247,22 @@ open class _DiscovrClientBase: @unchecked Sendable {
             operationId: "getMediaAssets",
             keyParams: ["mediaId": String(describing: mediaId)],
             ttlSeconds: nil,
-            bypass: bypassCache
+            bypass: bypassCache,
+            sessionScoped: true
         ) {
             try await self._call { try await DiscovrAPI.getMediaAssets(mediaId: mediaId, apiConfiguration: self._sessionConfig) }
+        }
+    }
+
+    public func getMediaSegments(mediaId: String, season: Int? = nil, episode: Int? = nil, durationMs: Int? = nil, bypassCache: Bool = false) async throws -> SkipSegmentsResponse {
+        return try await _cache.wrap(
+            operationId: "getMediaSegments",
+            keyParams: ["mediaId": String(describing: mediaId), "season": String(describing: season), "episode": String(describing: episode), "durationMs": String(describing: durationMs)],
+            ttlSeconds: nil,
+            bypass: bypassCache,
+            sessionScoped: true
+        ) {
+            try await self._call { try await DiscovrAPI.getMediaSegments(mediaId: mediaId, season: season, episode: episode, durationMs: durationMs, apiConfiguration: self._sessionConfig) }
         }
     }
 
@@ -237,7 +271,8 @@ open class _DiscovrClientBase: @unchecked Sendable {
             operationId: "getSeasonDetails",
             keyParams: ["mediaId": String(describing: mediaId), "seasonNumber": String(describing: seasonNumber), "language": String(describing: language)],
             ttlSeconds: nil,
-            bypass: bypassCache
+            bypass: bypassCache,
+            sessionScoped: true
         ) {
             try await self._call { try await DiscovrAPI.getSeasonDetails(mediaId: mediaId, seasonNumber: seasonNumber, language: language, apiConfiguration: self._sessionConfig) }
         }
@@ -248,7 +283,8 @@ open class _DiscovrClientBase: @unchecked Sendable {
             operationId: "getSimilarRecommendations",
             keyParams: ["mediaId": String(describing: mediaId), "language": String(describing: language), "page": String(describing: page)],
             ttlSeconds: 3600.0,
-            bypass: bypassCache
+            bypass: bypassCache,
+            sessionScoped: true
         ) {
             try await self._call { try await DiscovrAPI.getSimilarRecommendations(mediaId: mediaId, language: language, page: page, apiConfiguration: self._sessionConfig) }
         }
@@ -259,7 +295,8 @@ open class _DiscovrClientBase: @unchecked Sendable {
             operationId: "searchMedia",
             keyParams: ["query": String(describing: query), "q": String(describing: q), "page": String(describing: page)],
             ttlSeconds: 3600.0,
-            bypass: bypassCache
+            bypass: bypassCache,
+            sessionScoped: true
         ) {
             try await self._call { try await DiscovrAPI.searchMedia(query: query, q: q, page: page, apiConfiguration: self._sessionConfig) }
         }

@@ -361,6 +361,7 @@ function installBrowser() {
 			listeners.forEach((fn) => fn({ data, source } as unknown as MessageEvent)),
 		listenerCount: () => listeners.size,
 		restore: () => {
+			popup.closed = true;
 			delete (globalThis as unknown as Record<string, unknown>).localStorage;
 			delete (globalThis as unknown as Record<string, unknown>).window;
 		},
@@ -530,14 +531,23 @@ describe("_DiscovrAuth web sign-in (authorization code with PKCE)", () => {
 			}
 		};
 
-		it("opens the window before awaiting anything, so the browser treats it as the click's", () => {
+		it("opens the window before awaiting anything, so the browser treats it as the click's", async () => {
 			const auth = new _DiscovrAuth("my-client-id");
 
-			void auth.signInWithPopup().catch(() => undefined);
+			const pending = auth.signInWithPopup().catch(() => undefined);
 
 			// Synchronously, in the same tick as the call. A popup opened after an
 			// `await` is no longer in the click that asked for it, and is blocked.
 			expect(browser.win.open).toHaveBeenCalledTimes(1);
+
+			// Settle the flow before returning so `signInWithPopup`'s close-check
+			// interval is cleared and cannot outlive the test.
+			await popupReady();
+			browser.message({
+				error: "authorization-cancelled",
+				state: authorizeUrl().searchParams.get("state"),
+			});
+			await pending;
 		});
 
 		it("points the window at the authorize URL with a challenge, the opener origin, and no secret", async () => {
@@ -551,7 +561,10 @@ describe("_DiscovrAuth web sign-in (authorization code with PKCE)", () => {
 			expect(url.searchParams.get("codeChallengeMethod")).toBe("S256");
 			expect(url.searchParams.get("openerOrigin")).toBe("https://app.example.com");
 			expect(url.href).not.toContain("codeVerifier");
-			browser.popup.closed = true;
+			browser.message({
+				error: "authorization-cancelled",
+				state: url.searchParams.get("state"),
+			});
 			await pending;
 		});
 
@@ -1784,5 +1797,264 @@ describe("_DiscovrAuth typed data-call errors across every tier", () => {
 
 		fetchMock.mockResolvedValueOnce(jsonResponse({ error: "cursor-expired" }, false, 409));
 		await expect(auth.identityApi().getProfiles()).rejects.toBeInstanceOf(CursorExpiredError);
+	});
+});
+
+describe("_DiscovrAuth session lifecycle helpers (clearProfile, refreshSession, setRememberProfile)", () => {
+	let fetchMock: jest.Mock;
+	const store = new Map<string, string>();
+	const origStorage = globalThis.localStorage;
+
+	beforeEach(() => {
+		store.clear();
+		Object.defineProperty(globalThis, "localStorage", {
+			configurable: true,
+			value: {
+				getItem: (k: string) => store.get(k) ?? null,
+				setItem: (k: string, v: string) => {
+					store.set(k, v);
+				},
+				removeItem: (k: string) => {
+					store.delete(k);
+				},
+			},
+		});
+		fetchMock = jest.fn();
+		global.fetch = fetchMock as unknown as typeof fetch;
+	});
+
+	afterEach(() => {
+		if (origStorage === undefined) {
+			delete (globalThis as { localStorage?: Storage }).localStorage;
+		} else {
+			Object.defineProperty(globalThis, "localStorage", { configurable: true, value: origStorage });
+		}
+	});
+
+	function mintResponse(snapshotId: string, expiresInSec = 1800): Response {
+		return jsonResponse({
+			sessionToken: `st_${snapshotId}_${expiresInSec}`,
+			snapshotId,
+			expiresAt: Math.floor(Date.now() / 1000) + expiresInSec,
+		});
+	}
+
+	it("clearProfile drops active profile and session without signing out", async () => {
+		fetchMock.mockResolvedValueOnce(mintResponse("snap1"));
+		const auth = new _DiscovrAuth("my-client-id", { rememberProfile: true });
+		(auth as unknown as { refreshToken: string }).refreshToken = "rt_valid";
+		await auth.selectProfile("profile-1");
+
+		const states: Array<{ signedIn: boolean; profileId: string | null }> = [];
+		auth.onAuthStateChanged((s) => states.push({ signedIn: s.signedIn, profileId: s.profileId }));
+
+		auth.clearProfile();
+
+		expect(auth.isSignedIn()).toBe(true);
+		expect(auth.getActiveProfileId()).toBeNull();
+		expect(auth.hasActiveProfile()).toBe(false);
+		expect(states[states.length - 1]).toEqual({ signedIn: true, profileId: null });
+		const persisted = JSON.parse(store.get("discovr_session") ?? "{}") as Record<string, unknown>;
+		expect(persisted.refreshToken).toBe("rt_valid");
+		expect(persisted.activeProfileId).toBeNull();
+		expect(persisted.sessionToken).toBeNull();
+	});
+
+	it("refreshSession is a no-op while fresh and detects turnover when expired", async () => {
+		const auth = new _DiscovrAuth("my-client-id");
+		(auth as unknown as { refreshToken: string }).refreshToken = "rt_valid";
+
+		// No active profile -> no-op.
+		expect(await auth.refreshSession()).toBe(false);
+		expect(fetchMock).not.toHaveBeenCalled();
+
+		// Fresh session -> no-op.
+		fetchMock.mockResolvedValueOnce(mintResponse("snap1", 1800));
+		await auth.selectProfile("profile-1");
+		expect(await auth.refreshSession()).toBe(false);
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+
+		// Expired session carrying same snapshot -> renews, returns false.
+		fetchMock
+			.mockResolvedValueOnce(mintResponse("snap1", 10)) // inside 60s buffer
+			.mockResolvedValueOnce(mintResponse("snap1", 1800));
+		await auth.selectProfile("profile-1");
+		expect(await auth.refreshSession()).toBe(false);
+		expect(fetchMock).toHaveBeenCalledTimes(3);
+
+		// Expired session with new snapshot -> returns true and fires onRecommendationsChanged.
+		let turnovers = 0;
+		auth.onRecommendationsChanged(() => turnovers++);
+		fetchMock
+			.mockResolvedValueOnce(mintResponse("snap1", 10))
+			.mockResolvedValueOnce(mintResponse("snap2", 1800));
+		await auth.selectProfile("profile-1");
+		expect(await auth.refreshSession()).toBe(true);
+		expect(turnovers).toBe(1);
+	});
+
+	it("setRememberProfile toggles persistence immediately", async () => {
+		fetchMock.mockResolvedValueOnce(mintResponse("snap1"));
+		const auth = new _DiscovrAuth("my-client-id", { rememberProfile: false });
+		(auth as unknown as { refreshToken: string }).refreshToken = "rt_valid";
+		await auth.selectProfile("profile-1");
+
+		expect(auth.getRememberProfile()).toBe(false);
+		expect(
+			(JSON.parse(store.get("discovr_session") ?? "{}") as Record<string, unknown>).activeProfileId,
+		).toBeNull();
+
+		auth.setRememberProfile(true);
+		expect(auth.getRememberProfile()).toBe(true);
+		expect(
+			(JSON.parse(store.get("discovr_session") ?? "{}") as Record<string, unknown>).activeProfileId,
+		).toBe("profile-1");
+
+		auth.setRememberProfile(false);
+		expect(auth.getRememberProfile()).toBe(false);
+		const afterDisable = JSON.parse(store.get("discovr_session") ?? "{}") as Record<
+			string,
+			unknown
+		>;
+		expect(afterDisable.activeProfileId).toBeNull();
+		expect(afterDisable.refreshToken).toBe("rt_valid");
+	});
+
+	it("clearProfile is idempotent and does not emit duplicate notifications", async () => {
+		fetchMock.mockResolvedValueOnce(mintResponse("snap1"));
+		const auth = new _DiscovrAuth("my-client-id");
+		(auth as unknown as { refreshToken: string }).refreshToken = "rt_valid";
+		await auth.selectProfile("profile-1");
+
+		let emissions = 0;
+		auth.onAuthStateChanged(() => emissions++);
+		const before = emissions;
+
+		auth.clearProfile();
+		expect(emissions).toBe(before + 1);
+
+		auth.clearProfile();
+		expect(emissions).toBe(before + 1);
+	});
+
+	it("signOut clears persisted snapshotId when rememberProfile is true", async () => {
+		fetchMock
+			.mockResolvedValueOnce(mintResponse("snap1"))
+			.mockResolvedValueOnce(jsonResponse({ ok: true }));
+		const auth = new _DiscovrAuth("my-client-id", { rememberProfile: true });
+		(auth as unknown as { refreshToken: string }).refreshToken = "rt_valid";
+		await auth.selectProfile("profile-1");
+
+		await auth.signOut();
+
+		expect(store.get("discovr_session")).toBeUndefined();
+		expect(auth._getSnapshotId()).toBeNull();
+	});
+
+	it("in-flight refreshSession does not resurrect session after clearProfile or overwrite a new profile", async () => {
+		let resolveSlowMint!: (res: Response) => void;
+		let markSlowMintStarted!: () => void;
+		const slowMintStarted = new Promise<void>((resolve) => {
+			markSlowMintStarted = resolve;
+		});
+		fetchMock
+			.mockResolvedValueOnce(mintResponse("snap1", 10)) // expired token for profile-1
+			.mockImplementationOnce(
+				() =>
+					new Promise<Response>((resolve) => {
+						resolveSlowMint = resolve;
+						markSlowMintStarted();
+					}),
+			);
+
+		const auth = new _DiscovrAuth("my-client-id", { rememberProfile: true });
+		(auth as unknown as { refreshToken: string }).refreshToken = "rt_valid";
+		await auth.selectProfile("profile-1");
+
+		let turnovers = 0;
+		auth.onRecommendationsChanged(() => turnovers++);
+
+		const pendingRefresh = auth.refreshSession();
+		await slowMintStarted;
+		// Clear profile while refresh mint is in flight.
+		auth.clearProfile();
+
+		resolveSlowMint(mintResponse("snap_stale", 1800));
+		expect(await pendingRefresh).toBe(false);
+		expect(auth.getActiveProfileId()).toBeNull();
+		expect(auth.hasActiveProfile()).toBe(false);
+		expect(auth._getSnapshotId()).toBeNull();
+		expect(turnovers).toBe(0);
+
+		// Also verify profile-1's slow mint cannot overwrite a faster profile-2 selectProfile.
+		let resolveProfile1Slow!: (res: Response) => void;
+		let markProfile1Started!: () => void;
+		const profile1Started = new Promise<void>((resolve) => {
+			markProfile1Started = resolve;
+		});
+		fetchMock
+			.mockResolvedValueOnce(mintResponse("snapA1", 10))
+			.mockImplementationOnce(
+				() =>
+					new Promise<Response>((resolve) => {
+						resolveProfile1Slow = resolve;
+						markProfile1Started();
+					}),
+			)
+			.mockResolvedValueOnce(mintResponse("snapB1", 1800));
+
+		await auth.selectProfile("profile-1");
+		const slowRefresh = auth.refreshSession();
+		await profile1Started;
+		await auth.selectProfile("profile-2");
+		resolveProfile1Slow(mintResponse("snapA2", 1800));
+
+		expect(await slowRefresh).toBe(false);
+		expect(auth.getActiveProfileId()).toBe("profile-2");
+		expect(auth._getSnapshotId()).toBe("snapB1");
+	});
+
+	it("cross-tab storage clear does not fire spurious onRecommendationsChanged", async () => {
+		const listeners = new Set<(event: StorageEvent) => void>();
+		const origWindow = (globalThis as { window?: unknown }).window;
+		(globalThis as { window?: unknown }).window = {
+			addEventListener: (_: string, fn: (e: StorageEvent) => void) => listeners.add(fn),
+			removeEventListener: (_: string, fn: (e: StorageEvent) => void) => listeners.delete(fn),
+		};
+		try {
+			fetchMock.mockResolvedValueOnce(mintResponse("snap1"));
+			const auth = new _DiscovrAuth("my-client-id", { rememberProfile: true });
+			(auth as unknown as { refreshToken: string }).refreshToken = "rt_valid";
+			await auth.selectProfile("profile-1");
+
+			let turnovers = 0;
+			auth.onRecommendationsChanged(() => turnovers++);
+
+			// Simulate another tab calling clearProfile() (writes null snapshotId).
+			store.set(
+				"discovr_session",
+				JSON.stringify({
+					refreshToken: "rt_valid",
+					sessionToken: null,
+					sessionExpiresAt: null,
+					activeProfileId: null,
+					snapshotId: null,
+					demo: false,
+				}),
+			);
+			for (const fn of listeners) {
+				fn({ key: "discovr_session" } as StorageEvent);
+			}
+
+			expect(auth.getActiveProfileId()).toBeNull();
+			expect(turnovers).toBe(0);
+			auth.close();
+		} finally {
+			if (origWindow === undefined) {
+				delete (globalThis as { window?: unknown }).window;
+			} else {
+				(globalThis as { window?: unknown }).window = origWindow;
+			}
+		}
 	});
 });

@@ -87,6 +87,12 @@ paths:
   /pages:
     post:
       $ref: "./pages/pages.yaml#/collection/post"
+  /pages/genres:
+    get:
+      $ref: "./pages/pages.yaml#/genres/get"
+  /pages/providers:
+    get:
+      $ref: "./pages/pages.yaml#/providers/get"
   /pages/{pageId}:
     get:
       $ref: "./pages/pages.yaml#/item/get"
@@ -163,6 +169,8 @@ paths:
       $ref: "./media/paths.yaml#/media/get"
   /media/{mediaId}/assets:
     $ref: "./media/assets.yaml"
+  /media/{mediaId}/segments:
+    $ref: "./media/segments.yaml"
   /media/{mediaId}/seasons/{seasonNumber}:
     $ref: "./media/seasons.yaml"
   /media/{mediaId}/similar:
@@ -188,7 +196,7 @@ components:
       description: |
         Bearer token authentication. Which token you send depends on the tier:
 
-        - **Identity tier** (`/profiles`, `/auth/session-token`, `/auth/session`)
+        - **Identity tier** (`/profiles`, `/pages/genres`, `/pages/providers`, `/auth/session-token`, `/auth/session`)
           — your refresh token (`rt_<hex>`), valid for 90 days.
         - **Session tier** (`/pages/*`, `/profile/*`) — the session token
           returned by `POST /auth/session-token`, valid for 30 minutes.
@@ -256,6 +264,8 @@ components:
       $ref: "./profiles/schemas.yaml#/Rating"
     SetRatingPayload:
       $ref: "./profiles/schemas.yaml#/SetRatingPayload"
+    PlaybackStatus:
+      $ref: "./profiles/schemas.yaml#/PlaybackStatus"
     TitlePlayback:
       $ref: "./profiles/schemas.yaml#/TitlePlayback"
     TitleState:
@@ -312,10 +322,12 @@ components:
       $ref: "./pages/schemas.yaml#/GetRowsResponse"
     GetRowItemsResponse:
       $ref: "./pages/schemas.yaml#/GetRowItemsResponse"
+    GenrePagesResponse:
+      $ref: "./pages/schemas.yaml#/GenrePagesResponse"
+    ProviderPagesResponse:
+      $ref: "./pages/schemas.yaml#/ProviderPagesResponse"
     MediaItem:
       $ref: "./pages/schemas.yaml#/MediaItem"
-    MediaItemTrailer:
-      $ref: "./pages/schemas.yaml#/MediaItemTrailer"
     NavigationItem:
       $ref: "./pages/schemas.yaml#/NavigationItem"
     ProviderItem:
@@ -360,8 +372,8 @@ components:
       $ref: "./media/schemas.yaml#/SimilarResponse"
     MediaAssetsResponse:
       $ref: "./media/schemas.yaml#/MediaAssetsResponse"
-    MediaAssetsTrailer:
-      $ref: "./media/schemas.yaml#/MediaAssetsTrailer"
+    MediaVideo:
+      $ref: "./media/schemas.yaml#/MediaVideo"
     SeasonDetailsResponse:
       $ref: "./media/schemas.yaml#/SeasonDetailsResponse"
     Episode:
@@ -370,6 +382,12 @@ components:
       $ref: "./media/schemas.yaml#/EpisodeCrewMember"
     EpisodeGuestStar:
       $ref: "./media/schemas.yaml#/EpisodeGuestStar"
+    SkipSegmentType:
+      $ref: "./media/schemas.yaml#/SkipSegmentType"
+    SkipSegment:
+      $ref: "./media/schemas.yaml#/SkipSegment"
+    SkipSegmentsResponse:
+      $ref: "./media/schemas.yaml#/SkipSegmentsResponse"
 
     # Misc Schemas
     ProfileImagesResponse:

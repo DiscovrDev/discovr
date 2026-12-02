@@ -936,6 +936,177 @@ paths:
             // CreatePagePayload, CreatePageResponse, FilterSpec
             let response: CreatePageResponse = try await client.createPage(pageFilters: FilterSpec(media_type: "movie"))
             print(response)
+  /pages/genres:
+    get:
+      tags:
+        - Discovr
+        - Pages
+      summary: List genre pages
+      description: |
+        Returns the catalog of genre pages for a media type in stable order.
+
+        Each tile carries a permanent `page_id` you can open with `GET /pages/{pageId}` (or pass the tile directly to `getPage(tile)` in the SDK) without loading Home first — useful for deep links, widgets, shortcuts, or Apple TV Top Shelf modes.
+
+        Because a genre page differs by media type ("Romance" under Movies is distinct from "Romance" under Series), pass `mediaType` to choose the catalog. Items carry no profile-bound `ref`.
+
+        **Auth tier:** identity — send your refresh token in `Authorization: Bearer`. Works before a profile is selected.
+      operationId: listGenrePages
+      x-tier: identity
+      x-cache-policy: ttl:3600
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: mediaType
+          in: query
+          required: false
+          x-ts-coerce: any
+          description: Media type scope for the returned genre pages (`movie`, `tv`, or `all`). Defaults to `all`.
+          schema:
+            type: string
+            enum:
+              - movie
+              - tv
+              - all
+            default: all
+      responses:
+        "200":
+          description: Genre pages retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenrePagesResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+      x-codeSamples:
+        - lang: javascript
+          label: TypeScript
+          source: |-
+            import { DiscovrClient } from "discovr";
+            import type { GenrePagesResponse } from "discovr";
+
+            const discovr = new DiscovrClient("your-client-id");
+
+            // After sign-in …
+            const response: GenrePagesResponse = await discovr.listGenrePages({ mediaType: "all" });
+            console.log(response);
+        - lang: kotlin
+          label: Kotlin
+          source: |-
+            import api.discovr.DiscovrClient
+            import api.discovr.models.GenrePagesResponse
+
+            // Construct DiscovrClient with your AuthStorage implementation (see SDK README).
+            suspend fun example(client: DiscovrClient) {
+                val response: GenrePagesResponse = client.listGenrePages(mediaType = DiscovrApi.MediaTypeListGenrePages.movie)
+                println(response)
+            }
+        - lang: swift
+          label: Swift
+          source: |-
+            import Discovr
+
+            let client = DiscovrClient(clientId: "your-client-id")
+            // Response / argument types:
+            // GenrePagesResponse
+            let response: GenrePagesResponse = try await client.listGenrePages(mediaType: DiscovrAPI.MediaType_listGenrePages.movie)
+            print(response)
+  /pages/providers:
+    get:
+      tags:
+        - Discovr
+        - Pages
+      summary: List provider pages
+      description: |
+        Returns streaming-service pages for the signed-in account's saved providers, in saved order.
+
+        Each tile carries a permanent `page_id` you can open with `GET /pages/{pageId}` (or pass the tile directly to `getPage(tile)` in the SDK) and square logo URLs in `paths`. Returns an empty `items` array when the account has no saved streaming services.
+
+        **Auth tier:** identity — send your refresh token in `Authorization: Bearer`. Works before a profile is selected.
+      operationId: listProviderPages
+      x-tier: identity
+      x-cache-policy: none
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: mediaType
+          in: query
+          required: false
+          x-ts-coerce: any
+          description: Media type filter applied to each returned provider page (`movie`, `tv`, or `all`). Defaults to `all`.
+          schema:
+            type: string
+            enum:
+              - movie
+              - tv
+              - all
+            default: all
+        - name: limit
+          in: query
+          required: false
+          description: Maximum number of provider pages to return (1–50, default 20).
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        "200":
+          description: Provider pages retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProviderPagesResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+      x-codeSamples:
+        - lang: javascript
+          label: TypeScript
+          source: |-
+            import { DiscovrClient } from "discovr";
+            import type { ProviderPagesResponse } from "discovr";
+
+            const discovr = new DiscovrClient("your-client-id");
+
+            // After sign-in …
+            const response: ProviderPagesResponse = await discovr.listProviderPages({ mediaType: "all", limit: 20 });
+            console.log(response);
+        - lang: kotlin
+          label: Kotlin
+          source: |-
+            import api.discovr.DiscovrClient
+            import api.discovr.models.ProviderPagesResponse
+
+            // Construct DiscovrClient with your AuthStorage implementation (see SDK README).
+            suspend fun example(client: DiscovrClient) {
+                val response: ProviderPagesResponse = client.listProviderPages(mediaType = DiscovrApi.MediaTypeListProviderPages.movie, limit = 20)
+                println(response)
+            }
+        - lang: swift
+          label: Swift
+          source: |-
+            import Discovr
+
+            let client = DiscovrClient(clientId: "your-client-id")
+            // Response / argument types:
+            // ProviderPagesResponse
+            let response: ProviderPagesResponse = try await client.listProviderPages(mediaType: DiscovrAPI.MediaType_listProviderPages.movie, limit: 20)
+            print(response)
   /pages/{pageId}:
     get:
       tags:
@@ -1810,7 +1981,7 @@ paths:
 
         - **Rating**: `liked`, `disliked`, `super_liked`, or `null`.
         - **Watchlist**: whether the title is saved to the watchlist.
-        - **Watch progress & completion**: whether the profile has started (`watched`) or finished (`completed`) the title, total `plays`, watched `episodes` and `completedSeasons` for TV shows, and the live `playback` resume position when mid-watch.
+        - **Watch progress & completion**: whether the profile has started (`watched`) or finished (`completed`) the title, total `plays`, watched `episodes` and `completedSeasons` for TV shows, and `playback` — either the live resume position (`status: "in_progress"`) or the queued next aired episode (`status: "up_next"`).
         - **Providers** *(optional)*: pass `providers=true` to include streaming availability filtered to the account's chosen services.
 
         **Title opens & recommendations.** Calling `GET /profile/titles/{mediaId}` records that the viewer opened the title and directly affects the profile's recommendations. Only call it when the title screen actually opens — prefetching or calling it on hover/focus registers every loaded tile similarly to the viewer liking the title and will skew their recommendations. Every state write (`setRating`, `clearRating`, `addToWatchlist`, `removeFromWatchlist`, `markWatched`, `markUnwatched`) returns the updated `TitleState`, so you don't need to refetch this endpoint after a change.
@@ -2306,7 +2477,7 @@ paths:
         - Pass `season` to mark every aired episode of **that season**.
         - Pass `season` and `episode` to mark **that episode**.
 
-        Any in-progress Continue Watching position within the marked scope is cleared automatically. Returns the title's updated `TitleState`, so you don't need to refetch `getTitleState`.
+        Any Continue Watching entry (`in_progress` or `up_next`) within the marked scope is cleared automatically; manual marking does not create a new `up_next` entry. Returns the title's updated `TitleState`, so you don't need to refetch `getTitleState`.
 
         **Auth tier:** session — send your session token in `Authorization: Bearer`.
       operationId: markWatched
@@ -2398,7 +2569,7 @@ paths:
       description: |
         Takes a movie, a TV show, a season, or an episode back to unwatched in one atomic call.
 
-        It removes the watched state for that scope and clears any in-progress Continue Watching position inside it. Calling it for a title that isn't watched changes nothing and still succeeds, so it's safe to retry.
+        It removes the watched state for that scope, clears any in-progress Continue Watching position inside it, and clears any `up_next` entry on a TV show. Calling it for a title that isn't watched changes nothing and still succeeds, so it's safe to retry.
 
         For TV shows, `season` and `episode` choose how much to undo:
 
@@ -2496,9 +2667,9 @@ paths:
       x-sdk-group: Playback
       summary: Get playback items
       description: |
-        Returns the profile's in-progress titles — everything with a saved playback position. Ordered by most recently updated. Use this to build a "Continue Watching" row.
+        Returns the profile's Continue Watching list — both in-progress titles (`status: "in_progress"`) and queued next aired TV episodes (`status: "up_next"`), ordered by most recently updated.
 
-        Each item includes a `progress` field (0–100) showing how far through the title the user is. To update progress as a viewer watches, call `POST /profile/scrobble/{mediaId}`.
+        Each `in_progress` item includes a `progress` field (0–100) showing how far through the movie or episode the viewer is. When a viewer finishes a TV episode (progress ≥ 80%), the show automatically advances to `status: "up_next"` pointing at the next aired episode, tagged with `progress: 0` and a `reason` (`"next_episode"` or `"next_season"`). Multiple TV shows can stay `up_next` at once, interleaved with `in_progress` titles by recency. To update progress as a viewer watches, call `POST /profile/scrobble/{mediaId}`.
 
         **Pagination:**
         Pass `nextPageToken` from the previous response to fetch the next page. If `hasMore` is `true`, more items are available.
@@ -2582,7 +2753,7 @@ paths:
       x-sdk-group: Playback
       summary: Remove a title from Continue Watching
       description: |
-        Removes a title from the in-progress Continue Watching list without changing its watched history. Use `MV_<number>` for movies, `TV_<number>` for TV shows (e.g., `MV_550`, `TV_1396`).
+        Removes a title from Continue Watching (whether `in_progress` or `up_next`) without changing its watched history. Use `MV_<number>` for movies, `TV_<number>` for TV shows (e.g., `MV_550`, `TV_1396`).
       operationId: deletePlaybackItem
       security:
         - BearerAuth: []
@@ -2662,9 +2833,9 @@ paths:
 
         Send the viewer's real position when playback starts (not `0` when resuming), about every 30 seconds while watching, and right away on pause, resume, seek, and completion. Discovr handles the rest:
 
-        - The title stays in Continue Watching until the movie or episode crosses 80%.
+        - While progress is below 80%, the title stays in Continue Watching with `status: "in_progress"`.
         - Once progress reaches 20% or more, the title is automatically removed from the watchlist — for both movies and TV shows.
-        - Once progress reaches 80% or more, the movie or episode is marked watched and leaves Continue Watching. Lower progress later (such as a rewind) moves the live position without undoing completion — use `markUnwatched` to undo a watch.
+        - Once progress reaches 80% or more, the movie or episode is marked watched. Movies leave Continue Watching; for TV shows, if another aired regular-season episode follows, the show advances to `status: "up_next"` (pointing at the next aired episode with `progress: 0` and a `reason`), otherwise it leaves Continue Watching. Lower progress later (such as a rewind) moves the live position without undoing completion — use `markUnwatched` to undo a watch.
         - For TV shows, include `season` and `episode` in `tv`. When an episode crosses 80%, the response includes `completedSeasons` listing every season now fully watched.
 
         **Auth tier:** session — send your session token in `Authorization: Bearer`.
@@ -2928,9 +3099,9 @@ paths:
         - Media
       summary: Get media assets
       description: |
-        Returns the best-available poster, backdrop, logo, and trailer for a title — one resolved URL per asset type. Uses English/language-neutral preference for images, and picks the best official trailer when one is available.
+        Returns the best-available poster, backdrop and logo for a title (one resolved image per type, preferring English or language-neutral images), and its videos.
 
-        Row items already carry `logo_path` and `trailer` when they are served, so you only need this for a title you reached some other way, such as search.
+        Row and hero items already carry `logo_path` and `videos` when they are served, so you only need this for a title you reached some other way, such as search.
 
         **Auth tier:** session — send your session token in `Authorization: Bearer`. The response is generic catalog metadata, but the call needs a profile: the title you open is attributed to it.
       operationId: getMediaAssets
@@ -3002,6 +3173,115 @@ paths:
             // Response / argument types:
             // MediaAssetsResponse
             let response: MediaAssetsResponse = try await client.getMediaAssets(mediaId: "example")
+            print(response)
+  /media/{mediaId}/segments:
+    get:
+      tags:
+        - Discovr
+        - Media
+      summary: Get skip segments
+      description: |
+        Returns timestamped skip markers (intro, recap, outro/credits, preview, and post-credits) for a TV episode or movie so your player can offer Skip buttons or trigger Next Episode prompts.
+
+        For TV shows (`TV_<id>`), both `season` and `episode` are required. For movies (`MV_<id>`), omit both.
+
+        An empty `segments` array is a normal response when no markers are available for a title — hide skip controls rather than treating it as an error. Passing `durationMs` when your player knows the media duration improves timestamp accuracy across different cuts or releases.
+
+        **Auth tier:** session — send your session token in `Authorization: Bearer`.
+      operationId: getMediaSegments
+      x-tier: session
+      x-cache-policy: session
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: mediaId
+          in: path
+          required: true
+          description: |
+            The unique identifier of the media item. Use `MV_<id>` for movies or `TV_<id>` for TV shows (e.g., `MV_533535`, `TV_1396`).
+
+            Also accepts an item's `ref` in place of the id. Prefer the `ref` when you have one — it resolves to the same title and sharpens the user's recommendations.
+          schema:
+            type: string
+            pattern: ^(MV|TV)_\d+(@[0-9A-Za-z_-]+)?$
+        - name: season
+          in: query
+          required: false
+          description: Season number (0 for specials). Required for TV shows (`TV_*`); omit for movies (`MV_*`).
+          schema:
+            type: integer
+            minimum: 0
+            example: 1
+        - name: episode
+          in: query
+          required: false
+          description: Episode number within the season (starting at 1). Required for TV shows (`TV_*`); omit for movies (`MV_*`).
+          schema:
+            type: integer
+            minimum: 1
+            example: 2
+        - name: durationMs
+          in: query
+          required: false
+          description: Optional media duration in milliseconds as reported by the player, used to improve timestamp alignment across different cuts or releases.
+          schema:
+            type: integer
+            minimum: 1000
+            maximum: 86400000
+            example: 2880000
+      responses:
+        "200":
+          description: Skip segments returned successfully.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SkipSegmentsResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+      x-codeSamples:
+        - lang: javascript
+          label: TypeScript
+          source: |-
+            import { DiscovrClient } from "discovr";
+            import type { SkipSegmentsResponse } from "discovr";
+
+            const discovr = new DiscovrClient("your-client-id");
+
+            // After sign-in and profile selection …
+            const response: SkipSegmentsResponse = await discovr.getMediaSegments("example", { season: 1, episode: 2, durationMs: 2880000 });
+            console.log(response);
+        - lang: kotlin
+          label: Kotlin
+          source: |-
+            import api.discovr.DiscovrClient
+            import api.discovr.models.SkipSegmentsResponse
+
+            // Construct DiscovrClient with your AuthStorage implementation (see SDK README).
+            suspend fun example(client: DiscovrClient) {
+                val response: SkipSegmentsResponse = client.getMediaSegments(mediaId = "example", season = 1, episode = 2, durationMs = 2880000)
+                println(response)
+            }
+        - lang: swift
+          label: Swift
+          source: |-
+            import Discovr
+
+            let client = DiscovrClient(clientId: "your-client-id")
+            // Response / argument types:
+            // SkipSegmentsResponse
+            let response: SkipSegmentsResponse = try await client.getMediaSegments(mediaId: "example", season: 1, episode: 2, durationMs: 2880000)
             print(response)
   /media/{mediaId}/seasons/{seasonNumber}:
     get:
@@ -3524,7 +3804,7 @@ components:
       description: |
         Bearer token authentication. Which token you send depends on the tier:
 
-        - **Identity tier** (`/profiles`, `/auth/session-token`, `/auth/session`)
+        - **Identity tier** (`/profiles`, `/pages/genres`, `/pages/providers`, `/auth/session-token`, `/auth/session`)
           — your refresh token (`rt_<hex>`), valid for 90 days.
         - **Session tier** (`/pages/*`, `/profile/*`) — the session token
           returned by `POST /auth/session-token`, valid for 30 minutes.
@@ -3958,32 +4238,48 @@ components:
         value:
           $ref: "#/components/schemas/Rating"
       additionalProperties: false
+    PlaybackStatus:
+      type: string
+      description: |
+        Whether the title is currently mid-watch (`in_progress`) or queued at the next aired episode of a TV series (`up_next`).
+      enum:
+        - in_progress
+        - up_next
+      example: in_progress
     TitlePlayback:
       type: object
-      description: The active profile's live resume position for an in-progress title.
+      description: The active profile's Continue Watching state for a title — either a live resume position (`in_progress`) or the next aired episode of a TV series (`up_next`).
       required:
+        - status
         - updatedAt
       properties:
+        status:
+          $ref: "#/components/schemas/PlaybackStatus"
         progress:
           type: number
           minimum: 0
           maximum: 100
-          description: How far through the movie or episode the viewer is, as a percentage (0–100).
+          description: How far through the movie or episode the viewer is, as a percentage (0–100). `0` for `up_next` items.
           example: 45.5
         season:
           type: integer
           minimum: 1
-          description: Season number of the episode currently being watched (TV shows only).
+          description: Season number of the active or up-next episode (TV shows only).
           example: 2
         episode:
           type: integer
           minimum: 1
-          description: Episode number currently being watched (TV shows only).
+          description: Episode number of the active or up-next episode (TV shows only).
           example: 5
+        reason:
+          type: string
+          description: |
+            Present when `status` is `"up_next"` to explain why the episode is queued — for example `"next_episode"` (next episode in the same season) or `"next_season"` (first episode of the next season). Treat this as an open string and tolerate unknown future values.
+          example: next_episode
         updatedAt:
           type: string
           format: date-time
-          description: When this position was last recorded.
+          description: When this state was last updated.
           example: "2026-01-15T20:00:00.000Z"
       additionalProperties: false
     TitleState:
@@ -4058,7 +4354,7 @@ components:
           anyOf:
             - $ref: "#/components/schemas/TitlePlayback"
             - type: "null"
-          description: Live resume position if the viewer is currently mid-watch, or `null` otherwise.
+          description: The active profile's Continue Watching state for this title — either a live resume position (`in_progress`) or the queued next aired TV episode (`up_next`), or `null` otherwise.
         providers:
           type: array
           description: Streaming services where this title is available, filtered to the account's selected providers. Present only when `providers=true` is passed to `getTitleState`.
@@ -4163,6 +4459,18 @@ components:
             w185: https://cdn.example.com/w185/kqjL17yufvn9OVLyXYpvtyrFfak.jpg
             w500: https://cdn.example.com/w500/kqjL17yufvn9OVLyXYpvtyrFfak.jpg
             original: https://cdn.example.com/original/kqjL17yufvn9OVLyXYpvtyrFfak.jpg
+        logo_path:
+          type:
+            - object
+            - "null"
+          description: Title logo image URLs (English preferred) keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`). `null` when the title has no logo, or the catalogue couldn't be reached.
+          additionalProperties:
+            type: string
+            format: uri
+          example:
+            w185: https://cdn.example.com/w185/wwemzKWzjKYJFfCeiB57q3r4Bcm.png
+            w500: https://cdn.example.com/w500/wwemzKWzjKYJFfCeiB57q3r4Bcm.png
+            original: https://cdn.example.com/original/wwemzKWzjKYJFfCeiB57q3r4Bcm.png
         rating:
           anyOf:
             - $ref: "#/components/schemas/Rating"
@@ -4222,11 +4530,12 @@ components:
           description: Opaque token to fetch the next page of results.
       additionalProperties: false
     PlaybackItem:
-      description: A media item with live playback progress. `progress` is 0–100.
+      description: 'A Continue Watching item — either mid-watch (`status: "in_progress"`, `progress` 0–100) or the next aired TV episode queued after finishing an episode (`status: "up_next"`, `progress: 0`).'
       type: object
       required:
         - id
         - mediaType
+        - status
         - title
         - poster_path
         - backdrop_path
@@ -4250,6 +4559,8 @@ components:
             - tv
           description: The type of media.
           example: movie
+        status:
+          $ref: "#/components/schemas/PlaybackStatus"
         title:
           type: string
           description: The title of the media.
@@ -4278,6 +4589,18 @@ components:
             w185: https://cdn.example.com/w185/kqjL17yufvn9OVLyXYpvtyrFfak.jpg
             w500: https://cdn.example.com/w500/kqjL17yufvn9OVLyXYpvtyrFfak.jpg
             original: https://cdn.example.com/original/kqjL17yufvn9OVLyXYpvtyrFfak.jpg
+        logo_path:
+          type:
+            - object
+            - "null"
+          description: Title logo image URLs (English preferred) keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`). `null` when the title has no logo, or the catalogue couldn't be reached.
+          additionalProperties:
+            type: string
+            format: uri
+          example:
+            w185: https://cdn.example.com/w185/wwemzKWzjKYJFfCeiB57q3r4Bcm.png
+            w500: https://cdn.example.com/w500/wwemzKWzjKYJFfCeiB57q3r4Bcm.png
+            original: https://cdn.example.com/original/wwemzKWzjKYJFfCeiB57q3r4Bcm.png
         episode_image:
           type:
             - object
@@ -4322,9 +4645,14 @@ components:
           format: date-time
           description: ISO 8601 timestamp indicating when the item was first added to Continue Watching.
           example: "2023-01-01T00:00:00.000Z"
+        reason:
+          type: string
+          description: |
+            Present on `up_next` items to explain why the episode is queued — for example `"next_episode"` (next episode in the same season) or `"next_season"` (first episode of the next season). Treat this as an open string and tolerate unknown future values.
+          example: next_episode
       additionalProperties: false
     PlaybackListResponse:
-      description: Paginated list of items with live playback progress.
+      description: Paginated list of Continue Watching items (`in_progress` and `up_next`), ordered most recently updated first.
       type: object
       required:
         - items
@@ -4332,7 +4660,7 @@ components:
       properties:
         items:
           type: array
-          description: Array of playback items.
+          description: Array of Continue Watching items (`in_progress` and `up_next`), ordered by `updatedAt` descending.
           items:
             $ref: "#/components/schemas/PlaybackItem"
         hasMore:
@@ -4684,6 +5012,30 @@ components:
           type: string
           description: Opaque token to fetch the next page of results
       additionalProperties: false
+    GenrePagesResponse:
+      type: object
+      description: Ordered list of genre navigation pages for a media type.
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/NavigationItem"
+          description: Genre navigation tiles in stable order, each carrying a permanent `page_id`.
+      additionalProperties: false
+    ProviderPagesResponse:
+      type: object
+      description: Ordered list of streaming-service pages for the account's saved providers.
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProviderItem"
+          description: Provider tiles in the account's saved order, each carrying a permanent `page_id`.
+      additionalProperties: false
     MediaItem:
       type: object
       description: "A title in a row or the hero, with display metadata. The hero is a placement, not a type: its items are `MediaItem`s too."
@@ -4766,11 +5118,12 @@ components:
             w185: https://cdn.example.com/w185/wwemzKWzjKYJFfCeiB57q3r4Bcm.png
             w500: https://cdn.example.com/w500/wwemzKWzjKYJFfCeiB57q3r4Bcm.png
             original: https://cdn.example.com/original/wwemzKWzjKYJFfCeiB57q3r4Bcm.png
-        trailer:
-          anyOf:
-            - $ref: "#/components/schemas/MediaItemTrailer"
-            - type: "null"
-          description: The best trailer for the title, picked the same way as `getMediaAssets`. `null` when it has none. Added to row items when they are served; absent under the same conditions as `logo_path`.
+        videos:
+          type: array
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/MediaVideo"
+          description: The title's videos, as `getMediaAssets` returns them. Added to row and hero items when they are served, and absent only if the catalogue couldn't be reached for that title.
         runtime:
           type: integer
           description: Running time in minutes. Movies only, and absent when the catalogue has none. Added to row items when they are served.
@@ -4791,22 +5144,6 @@ components:
 
             A bare `id` always works; `ref` is never required.
           example: MV_550@Lw2rC9sYh5TaB8kF
-      additionalProperties: false
-    MediaItemTrailer:
-      type: object
-      description: The best trailer or clip for a title.
-      required:
-        - key
-        - url
-      properties:
-        key:
-          type: string
-          description: YouTube video identifier.
-          example: 6ZfuNTqbHE8
-        url:
-          type: string
-          description: Full YouTube watch URL.
-          example: https://www.youtube.com/watch?v=6ZfuNTqbHE8
       additionalProperties: false
     NavigationItem:
       type: object
@@ -5760,7 +6097,7 @@ components:
       additionalProperties: false
     MediaAssetsResponse:
       type: object
-      description: Best-available poster, backdrop, logo, and trailer for a title — one resolved URL per asset type.
+      description: Best-available poster, backdrop and logo for a title (one resolved image per type), and its videos.
       properties:
         poster:
           type:
@@ -5798,29 +6135,87 @@ components:
             w185: https://cdn.example.com/w185/wwemzKWzjKYJFfCeiB57q3r4Bcm.png
             w500: https://cdn.example.com/w500/wwemzKWzjKYJFfCeiB57q3r4Bcm.png
             original: https://cdn.example.com/original/wwemzKWzjKYJFfCeiB57q3r4Bcm.png
-        trailer:
-          anyOf:
-            - $ref: "#/components/schemas/MediaAssetsTrailer"
-            - type: "null"
+        videos:
+          type: array
+          maxItems: 20
           description: |
-            The best trailer or clip for this title, or `null` when no videos exist for this title.
+            The title's videos, in the catalogue's order (at most 20). Empty when it has none. The order isn't a ranking: pick the one you want by `type`, `official`, `iso_639_1` or `published_at`.
+          items:
+            $ref: "#/components/schemas/MediaVideo"
       additionalProperties: false
-    MediaAssetsTrailer:
+    MediaVideo:
       type: object
       description: |
-        The best trailer or clip for this title, picked from the available videos — prefers official YouTube trailers, then teasers, then clips, then the first available video.
+        One of a title's videos (a trailer, teaser, clip, featurette and so on), as the catalogue lists it. It's a link to the video on its site, not a video file.
       required:
+        - id
         - key
+        - name
+        - site
+        - type
         - url
+        - official
+        - size
+        - iso_639_1
+        - iso_3166_1
+        - published_at
       properties:
+        id:
+          type: string
+          description: The video's catalogue id.
+          example: 5c9294240e0a267cd516835f
         key:
           type: string
-          description: YouTube video identifier — append to `https://www.youtube.com/watch?v=` to play.
-          example: 6ZfuNTqbHE8
-        url:
+          description: The video's id on its site. For YouTube, the part after `watch?v=`.
+          example: qtRKdVHc-cE
+        name:
           type: string
-          description: Full YouTube watch URL for this trailer.
-          example: https://www.youtube.com/watch?v=6ZfuNTqbHE8
+          description: The video's title.
+          example: Official Trailer
+        site:
+          type: string
+          description: Where the video is hosted, such as `YouTube` or `Vimeo`. Other values may appear.
+          example: YouTube
+        type:
+          type: string
+          description: What kind of video it is, such as `Trailer`, `Teaser`, `Clip`, `Featurette`, `Behind the Scenes` or `Bloopers`. Other values may appear, so treat unknown ones as extras.
+          example: Trailer
+        url:
+          type:
+            - string
+            - "null"
+          format: uri
+          description: The video's watch page. `null` for a site other than YouTube or Vimeo.
+          example: https://www.youtube.com/watch?v=qtRKdVHc-cE
+        official:
+          type: boolean
+          description: Whether the video was published by the title's studio or network.
+          example: true
+        size:
+          type:
+            - integer
+            - "null"
+          description: The video's highest resolution, in lines, such as `1080` or `2160`.
+          example: 1080
+        iso_639_1:
+          type:
+            - string
+            - "null"
+          description: The video's language (ISO 639-1).
+          example: en
+        iso_3166_1:
+          type:
+            - string
+            - "null"
+          description: The country the video was released for (ISO 3166-1).
+          example: US
+        published_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+          description: When the video was published.
+          example: "2014-10-02T19:20:22.000Z"
       additionalProperties: false
     SeasonDetailsResponse:
       type: object
@@ -5903,6 +6298,12 @@ components:
         episode_number:
           type: integer
           description: Episode number within the season.
+          example: 1
+        absolute_number:
+          type:
+            - integer
+            - "null"
+          description: Continuous episode number across the entire series, or `null` when unavailable.
           example: 1
         name:
           type: string
@@ -6045,6 +6446,78 @@ components:
           additionalProperties:
             type: string
             format: uri
+      additionalProperties: false
+    SkipSegmentType:
+      type: string
+      enum:
+        - intro
+        - recap
+        - outro
+        - preview
+        - post_credits
+      description: |
+        The kind of skippable playback section:
+        - `intro` — opening title sequence or theme song
+        - `recap` — "previously on..." summary before the episode starts
+        - `outro` — end credits sequence
+        - `preview` — "next time on..." teaser
+        - `post_credits` — mid- or post-credits scene
+    SkipSegment:
+      type: object
+      description: A single timestamped skip marker for a playback session.
+      required:
+        - type
+        - start_ms
+        - end_ms
+      properties:
+        type:
+          $ref: "#/components/schemas/SkipSegmentType"
+        start_ms:
+          type: integer
+          minimum: 0
+          description: Start timestamp of the segment in milliseconds from the beginning of the media.
+          example: 82000
+        end_ms:
+          type:
+            - integer
+            - "null"
+          minimum: 1
+          description: |
+            End timestamp of the segment in milliseconds, or `null` when the segment runs to the end of the file (common for end credits).
+          example: 145000
+      additionalProperties: false
+    SkipSegmentsResponse:
+      type: object
+      description: Skip markers available for a TV episode or movie, ordered chronologically by `start_ms`.
+      required:
+        - media_id
+        - season
+        - episode
+        - segments
+      properties:
+        media_id:
+          type: string
+          description: Canonical identifier of the title (`TV_<id>` or `MV_<id>`).
+          example: TV_1396
+        season:
+          type:
+            - integer
+            - "null"
+          minimum: 0
+          description: Season number for TV episodes, or `null` for movies.
+          example: 1
+        episode:
+          type:
+            - integer
+            - "null"
+          minimum: 1
+          description: Episode number for TV episodes, or `null` for movies.
+          example: 2
+        segments:
+          type: array
+          description: Chronologically ordered skip markers for this title. Empty when no markers are available.
+          items:
+            $ref: "#/components/schemas/SkipSegment"
       additionalProperties: false
     ProfileImagesResponse:
       type: object

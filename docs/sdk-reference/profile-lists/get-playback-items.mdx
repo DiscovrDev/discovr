@@ -3,9 +3,9 @@ title: "getPlaybackItems()"
 description: "Get playback items"
 ---
 
-Returns the profile's in-progress titles — everything with a saved playback position. Ordered by most recently updated. Use this to build a "Continue Watching" row.
+Returns the profile's Continue Watching list — both in-progress titles (`status: "in_progress"`) and queued next aired TV episodes (`status: "up_next"`), ordered by most recently updated.
 
-Each item includes a `progress` field (0–100) showing how far through the title the user is. To update progress as a viewer watches, call `POST /profile/scrobble/&#123;mediaId&#125;`.
+Each `in_progress` item includes a `progress` field (0–100) showing how far through the movie or episode the viewer is. When a viewer finishes a TV episode (progress ≥ 80%), the show automatically advances to `status: "up_next"` pointing at the next aired episode, tagged with `progress: 0` and a `reason` (`"next_episode"` or `"next_season"`). Multiple TV shows can stay `up_next` at once, interleaved with `in_progress` titles by recency. To update progress as a viewer watches, call `POST /profile/scrobble/&#123;mediaId&#125;`.
 
 **Pagination:**
 Pass `nextPageToken` from the previous response to fetch the next page. If `hasMore` is `true`, more items are available.
@@ -30,6 +30,7 @@ Pass `nextPageToken` from the previous response to fetch the next page. If `hasM
   "id": "string",
   "ref": "string",
   "mediaType": "movie" /* enum: "movie", "tv" */,
+  "status": "in_progress" /* PlaybackStatus: "in_progress", "up_next" */,
   "title": "string",
   "poster_path": {
   "w185": "https://cdn.example.com/w185/kqjL17yufvn9OVLyXYpvtyrFfak.jpg",
@@ -41,6 +42,11 @@ Pass `nextPageToken` from the previous response to fetch the next page. If `hasM
   "w500": "https://cdn.example.com/w500/kqjL17yufvn9OVLyXYpvtyrFfak.jpg",
   "original": "https://cdn.example.com/original/kqjL17yufvn9OVLyXYpvtyrFfak.jpg"
 },
+  "logo_path": {
+  "w185": "https://cdn.example.com/w185/wwemzKWzjKYJFfCeiB57q3r4Bcm.png",
+  "w500": "https://cdn.example.com/w500/wwemzKWzjKYJFfCeiB57q3r4Bcm.png",
+  "original": "https://cdn.example.com/original/wwemzKWzjKYJFfCeiB57q3r4Bcm.png"
+},
   "episode_image": {
   "w185": "https://cdn.example.com/w185/kqjL17yufvn9OVLyXYpvtyrFfak.jpg",
   "w500": "https://cdn.example.com/w500/kqjL17yufvn9OVLyXYpvtyrFfak.jpg",
@@ -51,7 +57,8 @@ Pass `nextPageToken` from the previous response to fetch the next page. If `hasM
   "updatedAt": "string" /* date-time */,
   "season": 2,
   "episode": 5,
-  "createdAt": "string" /* date-time */
+  "createdAt": "string" /* date-time */,
+  "reason": "string"
 }
 ],
   "hasMore": false,

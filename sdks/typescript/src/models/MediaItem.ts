@@ -13,13 +13,13 @@
  */
 
 import { mapValues } from '../runtime';
-import type { MediaItemTrailer } from './MediaItemTrailer';
+import type { MediaVideo } from './MediaVideo';
 import {
-    MediaItemTrailerFromJSON,
-    MediaItemTrailerFromJSONTyped,
-    MediaItemTrailerToJSON,
-    MediaItemTrailerToJSONTyped,
-} from './MediaItemTrailer';
+    MediaVideoFromJSON,
+    MediaVideoFromJSONTyped,
+    MediaVideoToJSON,
+    MediaVideoToJSONTyped,
+} from './MediaVideo';
 import type { MediaItemType } from './MediaItemType';
 import {
     MediaItemTypeFromJSON,
@@ -57,13 +57,13 @@ export interface MediaItem {
      * @type {{ [key: string]: string; }}
      * @memberof MediaItem
      */
-    posterPath?: { [key: string]: string; };
+    posterPath?: { [key: string]: string; } | null;
     /**
      * Backdrop image URLs keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`).
      * @type {{ [key: string]: string; }}
      * @memberof MediaItem
      */
-    backdropPath?: { [key: string]: string; };
+    backdropPath?: { [key: string]: string; } | null;
     /**
      * Type of media
      * @type {string}
@@ -94,13 +94,13 @@ export interface MediaItem {
      * @type {{ [key: string]: string; }}
      * @memberof MediaItem
      */
-    logoPath?: { [key: string]: string; };
+    logoPath?: { [key: string]: string; } | null;
     /**
-     * 
-     * @type {MediaItemTrailer}
+     * The title's videos, as `getMediaAssets` returns them. Added to row and hero items when they are served, and absent only if the catalogue couldn't be reached for that title.
+     * @type {Array<MediaVideo>}
      * @memberof MediaItem
      */
-    trailer?: MediaItemTrailer | null;
+    videos?: Array<MediaVideo>;
     /**
      * Running time in minutes. Movies only, and absent when the catalogue has none. Added to row items when they are served.
      * @type {number}
@@ -175,7 +175,7 @@ export function MediaItemFromJSONTyped(json: any, ignoreDiscriminator: boolean):
         'rating': json['rating'] == null ? undefined : json['rating'],
         'genres': json['genres'] == null ? undefined : json['genres'],
         'logoPath': json['logo_path'] == null ? undefined : json['logo_path'],
-        'trailer': json['trailer'] == null ? undefined : MediaItemTrailerFromJSON(json['trailer']),
+        'videos': json['videos'] == null ? undefined : ((json['videos'] as Array<any>).map(MediaVideoFromJSON)),
         'runtime': json['runtime'] == null ? undefined : json['runtime'],
         'numberOfSeasons': json['number_of_seasons'] == null ? undefined : json['number_of_seasons'],
         'type': MediaItemTypeFromJSON(json['type']),
@@ -204,7 +204,7 @@ export function MediaItemToJSONTyped(value?: MediaItem | null, ignoreDiscriminat
         'rating': value['rating'],
         'genres': value['genres'],
         'logo_path': value['logoPath'],
-        'trailer': MediaItemTrailerToJSON(value['trailer']),
+        'videos': value['videos'] == null ? undefined : ((value['videos'] as Array<any>).map(MediaVideoToJSON)),
         'runtime': value['runtime'],
         'number_of_seasons': value['numberOfSeasons'],
         'type': MediaItemTypeToJSON(value['type']),

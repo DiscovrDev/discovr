@@ -266,7 +266,7 @@ open class DiscovrAPI {
     /**
      Remove a title from Continue Watching
      - DELETE /profile/playback/{mediaId}
-     - Removes a title from the in-progress Continue Watching list without changing its watched history. Use `MV_<number>` for movies, `TV_<number>` for TV shows (e.g., `MV_550`, `TV_1396`). 
+     - Removes a title from Continue Watching (whether `in_progress` or `up_next`) without changing its watched history. Use `MV_<number>` for movies, `TV_<number>` for TV shows (e.g., `MV_550`, `TV_1396`). 
      - Bearer Token:
        - type: http
        - name: BearerAuth
@@ -436,7 +436,7 @@ open class DiscovrAPI {
     /**
      Get media assets
      - GET /media/{mediaId}/assets
-     - Returns the best-available poster, backdrop, logo, and trailer for a title — one resolved URL per asset type. Uses English/language-neutral preference for images, and picks the best official trailer when one is available.  Row items already carry `logo_path` and `trailer` when they are served, so you only need this for a title you reached some other way, such as search.  **Auth tier:** session — send your session token in `Authorization: Bearer`. The response is generic catalog metadata, but the call needs a profile: the title you open is attributed to it. 
+     - Returns the best-available poster, backdrop and logo for a title (one resolved image per type, preferring English or language-neutral images), and its videos.  Row and hero items already carry `logo_path` and `videos` when they are served, so you only need this for a title you reached some other way, such as search.  **Auth tier:** session — send your session token in `Authorization: Bearer`. The response is generic catalog metadata, but the call needs a profile: the title you open is attributed to it. 
      - Bearer Token:
        - type: http
        - name: BearerAuth
@@ -461,6 +461,61 @@ open class DiscovrAPI {
         let localVariableHeaderParameters = APIHelper.rejectNilHeaders(localVariableNillableHeaders)
 
         let localVariableRequestBuilder: RequestBuilder<MediaAssetsResponse>.Type = apiConfiguration.requestBuilderFactory.getBuilder()
+
+        return localVariableRequestBuilder.init(method: "GET", URLString: (localVariableUrlComponents?.string ?? localVariableURLString), parameters: localVariableParameters, headers: localVariableHeaderParameters, requiresAuthentication: true, apiConfiguration: apiConfiguration)
+    }
+
+    /**
+     Get skip segments
+     
+     - parameter mediaId: (path) The unique identifier of the media item. Use &#x60;MV_&lt;id&gt;&#x60; for movies or &#x60;TV_&lt;id&gt;&#x60; for TV shows (e.g., &#x60;MV_533535&#x60;, &#x60;TV_1396&#x60;).  Also accepts an item&#39;s &#x60;ref&#x60; in place of the id. Prefer the &#x60;ref&#x60; when you have one — it resolves to the same title and sharpens the user&#39;s recommendations.  
+     - parameter season: (query) Season number (0 for specials). Required for TV shows (&#x60;TV_*&#x60;); omit for movies (&#x60;MV_*&#x60;). (optional)
+     - parameter episode: (query) Episode number within the season (starting at 1). Required for TV shows (&#x60;TV_*&#x60;); omit for movies (&#x60;MV_*&#x60;). (optional)
+     - parameter durationMs: (query) Optional media duration in milliseconds as reported by the player, used to improve timestamp alignment across different cuts or releases. (optional)
+     - parameter apiConfiguration: The configuration for the http request.
+     - returns: SkipSegmentsResponse
+     */
+    @available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 6.0, *)
+    open class func getMediaSegments(mediaId: String, season: Int? = nil, episode: Int? = nil, durationMs: Int? = nil, apiConfiguration: DiscovrAPIConfiguration = DiscovrAPIConfiguration.shared) async throws(ErrorResponse) -> SkipSegmentsResponse {
+        return try await getMediaSegmentsWithRequestBuilder(mediaId: mediaId, season: season, episode: episode, durationMs: durationMs, apiConfiguration: apiConfiguration).execute().body
+    }
+
+    /**
+     Get skip segments
+     - GET /media/{mediaId}/segments
+     - Returns timestamped skip markers (intro, recap, outro/credits, preview, and post-credits) for a TV episode or movie so your player can offer Skip buttons or trigger Next Episode prompts.  For TV shows (`TV_<id>`), both `season` and `episode` are required. For movies (`MV_<id>`), omit both.  An empty `segments` array is a normal response when no markers are available for a title — hide skip controls rather than treating it as an error. Passing `durationMs` when your player knows the media duration improves timestamp accuracy across different cuts or releases.  **Auth tier:** session — send your session token in `Authorization: Bearer`. 
+     - Bearer Token:
+       - type: http
+       - name: BearerAuth
+     - parameter mediaId: (path) The unique identifier of the media item. Use &#x60;MV_&lt;id&gt;&#x60; for movies or &#x60;TV_&lt;id&gt;&#x60; for TV shows (e.g., &#x60;MV_533535&#x60;, &#x60;TV_1396&#x60;).  Also accepts an item&#39;s &#x60;ref&#x60; in place of the id. Prefer the &#x60;ref&#x60; when you have one — it resolves to the same title and sharpens the user&#39;s recommendations.  
+     - parameter season: (query) Season number (0 for specials). Required for TV shows (&#x60;TV_*&#x60;); omit for movies (&#x60;MV_*&#x60;). (optional)
+     - parameter episode: (query) Episode number within the season (starting at 1). Required for TV shows (&#x60;TV_*&#x60;); omit for movies (&#x60;MV_*&#x60;). (optional)
+     - parameter durationMs: (query) Optional media duration in milliseconds as reported by the player, used to improve timestamp alignment across different cuts or releases. (optional)
+     - parameter apiConfiguration: The configuration for the http request.
+     - returns: RequestBuilder<SkipSegmentsResponse> 
+     */
+    open class func getMediaSegmentsWithRequestBuilder(mediaId: String, season: Int? = nil, episode: Int? = nil, durationMs: Int? = nil, apiConfiguration: DiscovrAPIConfiguration = DiscovrAPIConfiguration.shared) -> RequestBuilder<SkipSegmentsResponse> {
+        var localVariablePath = "/media/{mediaId}/segments"
+        let mediaIdPreEscape = "\(APIHelper.mapValueToPathItem(mediaId))"
+        let mediaIdPostEscape = mediaIdPreEscape.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? ""
+        localVariablePath = localVariablePath.replacingOccurrences(of: "{mediaId}", with: mediaIdPostEscape, options: .literal, range: nil)
+        let localVariableURLString = apiConfiguration.basePath + localVariablePath
+        let localVariableParameters: [String: any Sendable]? = nil
+
+        var localVariableUrlComponents = URLComponents(string: localVariableURLString)
+        localVariableUrlComponents?.queryItems = APIHelper.mapValuesToQueryItems([
+            "season": (wrappedValue: season?.asParameter(codableHelper: apiConfiguration.codableHelper), isExplode: true),
+            "episode": (wrappedValue: episode?.asParameter(codableHelper: apiConfiguration.codableHelper), isExplode: true),
+            "durationMs": (wrappedValue: durationMs?.asParameter(codableHelper: apiConfiguration.codableHelper), isExplode: true),
+        ])
+
+        let localVariableNillableHeaders: [String: (any Sendable)?] = [
+            :
+        ]
+
+        let localVariableHeaderParameters = APIHelper.rejectNilHeaders(localVariableNillableHeaders)
+
+        let localVariableRequestBuilder: RequestBuilder<SkipSegmentsResponse>.Type = apiConfiguration.requestBuilderFactory.getBuilder()
 
         return localVariableRequestBuilder.init(method: "GET", URLString: (localVariableUrlComponents?.string ?? localVariableURLString), parameters: localVariableParameters, headers: localVariableHeaderParameters, requiresAuthentication: true, apiConfiguration: apiConfiguration)
     }
@@ -525,7 +580,7 @@ open class DiscovrAPI {
     /**
      Get playback items
      - GET /profile/playback
-     - Returns the profile's in-progress titles — everything with a saved playback position. Ordered by most recently updated. Use this to build a \"Continue Watching\" row.  Each item includes a `progress` field (0–100) showing how far through the title the user is. To update progress as a viewer watches, call `POST /profile/scrobble/{mediaId}`.  **Pagination:** Pass `nextPageToken` from the previous response to fetch the next page. If `hasMore` is `true`, more items are available. 
+     - Returns the profile's Continue Watching list — both in-progress titles (`status: \"in_progress\"`) and queued next aired TV episodes (`status: \"up_next\"`), ordered by most recently updated.  Each `in_progress` item includes a `progress` field (0–100) showing how far through the movie or episode the viewer is. When a viewer finishes a TV episode (progress ≥ 80%), the show automatically advances to `status: \"up_next\"` pointing at the next aired episode, tagged with `progress: 0` and a `reason` (`\"next_episode\"` or `\"next_season\"`). Multiple TV shows can stay `up_next` at once, interleaved with `in_progress` titles by recency. To update progress as a viewer watches, call `POST /profile/scrobble/{mediaId}`.  **Pagination:** Pass `nextPageToken` from the previous response to fetch the next page. If `hasMore` is `true`, more items are available. 
      - Bearer Token:
        - type: http
        - name: BearerAuth
@@ -1012,7 +1067,7 @@ open class DiscovrAPI {
     /**
      Get the active profile's state for a title
      - GET /profile/titles/{mediaId}
-     - Returns everything your UI needs to show the active profile's relationship with a title:  - **Rating**: `liked`, `disliked`, `super_liked`, or `null`. - **Watchlist**: whether the title is saved to the watchlist. - **Watch progress & completion**: whether the profile has started (`watched`) or finished (`completed`) the title, total `plays`, watched `episodes` and `completedSeasons` for TV shows, and the live `playback` resume position when mid-watch. - **Providers** *(optional)*: pass `providers=true` to include streaming availability filtered to the account's chosen services.  **Title opens & recommendations.** Calling `GET /profile/titles/{mediaId}` records that the viewer opened the title and directly affects the profile's recommendations. Only call it when the title screen actually opens — prefetching or calling it on hover/focus registers every loaded tile similarly to the viewer liking the title and will skew their recommendations. Every state write (`setRating`, `clearRating`, `addToWatchlist`, `removeFromWatchlist`, `markWatched`, `markUnwatched`) returns the updated `TitleState`, so you don't need to refetch this endpoint after a change.  **Auth tier:** session — send your session token in `Authorization: Bearer`. 
+     - Returns everything your UI needs to show the active profile's relationship with a title:  - **Rating**: `liked`, `disliked`, `super_liked`, or `null`. - **Watchlist**: whether the title is saved to the watchlist. - **Watch progress & completion**: whether the profile has started (`watched`) or finished (`completed`) the title, total `plays`, watched `episodes` and `completedSeasons` for TV shows, and `playback` — either the live resume position (`status: \"in_progress\"`) or the queued next aired episode (`status: \"up_next\"`). - **Providers** *(optional)*: pass `providers=true` to include streaming availability filtered to the account's chosen services.  **Title opens & recommendations.** Calling `GET /profile/titles/{mediaId}` records that the viewer opened the title and directly affects the profile's recommendations. Only call it when the title screen actually opens — prefetching or calling it on hover/focus registers every loaded tile similarly to the viewer liking the title and will skew their recommendations. Every state write (`setRating`, `clearRating`, `addToWatchlist`, `removeFromWatchlist`, `markWatched`, `markUnwatched`) returns the updated `TitleState`, so you don't need to refetch this endpoint after a change.  **Auth tier:** session — send your session token in `Authorization: Bearer`. 
      - Bearer Token:
        - type: http
        - name: BearerAuth
@@ -1143,6 +1198,115 @@ open class DiscovrAPI {
     }
 
     /**
+     * enum for parameter mediaType
+     */
+    public enum MediaType_listGenrePages: String, Sendable, CaseIterable {
+        case movie = "movie"
+        case tv = "tv"
+        case all = "all"
+    }
+
+    /**
+     List genre pages
+     
+     - parameter mediaType: (query) Media type scope for the returned genre pages (&#x60;movie&#x60;, &#x60;tv&#x60;, or &#x60;all&#x60;). Defaults to &#x60;all&#x60;. (optional, default to .all)
+     - parameter apiConfiguration: The configuration for the http request.
+     - returns: GenrePagesResponse
+     */
+    @available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 6.0, *)
+    open class func listGenrePages(mediaType: MediaType_listGenrePages? = nil, apiConfiguration: DiscovrAPIConfiguration = DiscovrAPIConfiguration.shared) async throws(ErrorResponse) -> GenrePagesResponse {
+        return try await listGenrePagesWithRequestBuilder(mediaType: mediaType, apiConfiguration: apiConfiguration).execute().body
+    }
+
+    /**
+     List genre pages
+     - GET /pages/genres
+     - Returns the catalog of genre pages for a media type in stable order.  Each tile carries a permanent `page_id` you can open with `GET /pages/{pageId}` (or pass the tile directly to `getPage(tile)` in the SDK) without loading Home first — useful for deep links, widgets, shortcuts, or Apple TV Top Shelf modes.  Because a genre page differs by media type (\"Romance\" under Movies is distinct from \"Romance\" under Series), pass `mediaType` to choose the catalog. Items carry no profile-bound `ref`.  **Auth tier:** identity — send your refresh token in `Authorization: Bearer`. Works before a profile is selected. 
+     - Bearer Token:
+       - type: http
+       - name: BearerAuth
+     - parameter mediaType: (query) Media type scope for the returned genre pages (&#x60;movie&#x60;, &#x60;tv&#x60;, or &#x60;all&#x60;). Defaults to &#x60;all&#x60;. (optional, default to .all)
+     - parameter apiConfiguration: The configuration for the http request.
+     - returns: RequestBuilder<GenrePagesResponse> 
+     */
+    open class func listGenrePagesWithRequestBuilder(mediaType: MediaType_listGenrePages? = nil, apiConfiguration: DiscovrAPIConfiguration = DiscovrAPIConfiguration.shared) -> RequestBuilder<GenrePagesResponse> {
+        let localVariablePath = "/pages/genres"
+        let localVariableURLString = apiConfiguration.basePath + localVariablePath
+        let localVariableParameters: [String: any Sendable]? = nil
+
+        var localVariableUrlComponents = URLComponents(string: localVariableURLString)
+        localVariableUrlComponents?.queryItems = APIHelper.mapValuesToQueryItems([
+            "mediaType": (wrappedValue: mediaType?.asParameter(codableHelper: apiConfiguration.codableHelper), isExplode: true),
+        ])
+
+        let localVariableNillableHeaders: [String: (any Sendable)?] = [
+            :
+        ]
+
+        let localVariableHeaderParameters = APIHelper.rejectNilHeaders(localVariableNillableHeaders)
+
+        let localVariableRequestBuilder: RequestBuilder<GenrePagesResponse>.Type = apiConfiguration.requestBuilderFactory.getBuilder()
+
+        return localVariableRequestBuilder.init(method: "GET", URLString: (localVariableUrlComponents?.string ?? localVariableURLString), parameters: localVariableParameters, headers: localVariableHeaderParameters, requiresAuthentication: true, apiConfiguration: apiConfiguration)
+    }
+
+    /**
+     * enum for parameter mediaType
+     */
+    public enum MediaType_listProviderPages: String, Sendable, CaseIterable {
+        case movie = "movie"
+        case tv = "tv"
+        case all = "all"
+    }
+
+    /**
+     List provider pages
+     
+     - parameter mediaType: (query) Media type filter applied to each returned provider page (&#x60;movie&#x60;, &#x60;tv&#x60;, or &#x60;all&#x60;). Defaults to &#x60;all&#x60;. (optional, default to .all)
+     - parameter limit: (query) Maximum number of provider pages to return (1–50, default 20). (optional, default to 20)
+     - parameter apiConfiguration: The configuration for the http request.
+     - returns: ProviderPagesResponse
+     */
+    @available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 6.0, *)
+    open class func listProviderPages(mediaType: MediaType_listProviderPages? = nil, limit: Int? = nil, apiConfiguration: DiscovrAPIConfiguration = DiscovrAPIConfiguration.shared) async throws(ErrorResponse) -> ProviderPagesResponse {
+        return try await listProviderPagesWithRequestBuilder(mediaType: mediaType, limit: limit, apiConfiguration: apiConfiguration).execute().body
+    }
+
+    /**
+     List provider pages
+     - GET /pages/providers
+     - Returns streaming-service pages for the signed-in account's saved providers, in saved order.  Each tile carries a permanent `page_id` you can open with `GET /pages/{pageId}` (or pass the tile directly to `getPage(tile)` in the SDK) and square logo URLs in `paths`. Returns an empty `items` array when the account has no saved streaming services.  **Auth tier:** identity — send your refresh token in `Authorization: Bearer`. Works before a profile is selected. 
+     - Bearer Token:
+       - type: http
+       - name: BearerAuth
+     - parameter mediaType: (query) Media type filter applied to each returned provider page (&#x60;movie&#x60;, &#x60;tv&#x60;, or &#x60;all&#x60;). Defaults to &#x60;all&#x60;. (optional, default to .all)
+     - parameter limit: (query) Maximum number of provider pages to return (1–50, default 20). (optional, default to 20)
+     - parameter apiConfiguration: The configuration for the http request.
+     - returns: RequestBuilder<ProviderPagesResponse> 
+     */
+    open class func listProviderPagesWithRequestBuilder(mediaType: MediaType_listProviderPages? = nil, limit: Int? = nil, apiConfiguration: DiscovrAPIConfiguration = DiscovrAPIConfiguration.shared) -> RequestBuilder<ProviderPagesResponse> {
+        let localVariablePath = "/pages/providers"
+        let localVariableURLString = apiConfiguration.basePath + localVariablePath
+        let localVariableParameters: [String: any Sendable]? = nil
+
+        var localVariableUrlComponents = URLComponents(string: localVariableURLString)
+        localVariableUrlComponents?.queryItems = APIHelper.mapValuesToQueryItems([
+            "mediaType": (wrappedValue: mediaType?.asParameter(codableHelper: apiConfiguration.codableHelper), isExplode: true),
+            "limit": (wrappedValue: limit?.asParameter(codableHelper: apiConfiguration.codableHelper), isExplode: true),
+        ])
+
+        let localVariableNillableHeaders: [String: (any Sendable)?] = [
+            :
+        ]
+
+        let localVariableHeaderParameters = APIHelper.rejectNilHeaders(localVariableNillableHeaders)
+
+        let localVariableRequestBuilder: RequestBuilder<ProviderPagesResponse>.Type = apiConfiguration.requestBuilderFactory.getBuilder()
+
+        return localVariableRequestBuilder.init(method: "GET", URLString: (localVariableUrlComponents?.string ?? localVariableURLString), parameters: localVariableParameters, headers: localVariableHeaderParameters, requiresAuthentication: true, apiConfiguration: apiConfiguration)
+    }
+
+    /**
      Mark a title, season, or episode as unwatched
      
      - parameter mediaId: (path) The title&#39;s media ID (&#x60;MV_&lt;id&gt;&#x60; or &#x60;TV_&lt;id&gt;&#x60;), or an item &#x60;ref&#x60;.  
@@ -1159,7 +1323,7 @@ open class DiscovrAPI {
     /**
      Mark a title, season, or episode as unwatched
      - DELETE /profile/titles/{mediaId}/watched
-     - Takes a movie, a TV show, a season, or an episode back to unwatched in one atomic call.  It removes the watched state for that scope and clears any in-progress Continue Watching position inside it. Calling it for a title that isn't watched changes nothing and still succeeds, so it's safe to retry.  For TV shows, `season` and `episode` choose how much to undo:  - Omit both to undo **the whole show**, every season. - Pass `season` to undo **that season**. - Pass `season` and `episode` to undo **that episode**.  Returns the title's updated `TitleState`, so you don't need to refetch `getTitleState`.  **Auth tier:** session — send your session token in `Authorization: Bearer`. 
+     - Takes a movie, a TV show, a season, or an episode back to unwatched in one atomic call.  It removes the watched state for that scope, clears any in-progress Continue Watching position inside it, and clears any `up_next` entry on a TV show. Calling it for a title that isn't watched changes nothing and still succeeds, so it's safe to retry.  For TV shows, `season` and `episode` choose how much to undo:  - Omit both to undo **the whole show**, every season. - Pass `season` to undo **that season**. - Pass `season` and `episode` to undo **that episode**.  Returns the title's updated `TitleState`, so you don't need to refetch `getTitleState`.  **Auth tier:** session — send your session token in `Authorization: Bearer`. 
      - Bearer Token:
        - type: http
        - name: BearerAuth
@@ -1211,7 +1375,7 @@ open class DiscovrAPI {
     /**
      Mark a title, season, or episode as watched
      - PUT /profile/titles/{mediaId}/watched
-     - Marks a movie, an entire TV show, a season, or a single episode as watched in one atomic call.  For TV shows, `season` and `episode` pick the scope:  - Omit both to mark **every aired episode** across all regular seasons (season 1 and up) as watched. Specials (season `0`) are excluded. - Pass `season` to mark every aired episode of **that season**. - Pass `season` and `episode` to mark **that episode**.  Any in-progress Continue Watching position within the marked scope is cleared automatically. Returns the title's updated `TitleState`, so you don't need to refetch `getTitleState`.  **Auth tier:** session — send your session token in `Authorization: Bearer`. 
+     - Marks a movie, an entire TV show, a season, or a single episode as watched in one atomic call.  For TV shows, `season` and `episode` pick the scope:  - Omit both to mark **every aired episode** across all regular seasons (season 1 and up) as watched. Specials (season `0`) are excluded. - Pass `season` to mark every aired episode of **that season**. - Pass `season` and `episode` to mark **that episode**.  Any Continue Watching entry (`in_progress` or `up_next`) within the marked scope is cleared automatically; manual marking does not create a new `up_next` entry. Returns the title's updated `TitleState`, so you don't need to refetch `getTitleState`.  **Auth tier:** session — send your session token in `Authorization: Bearer`. 
      - Bearer Token:
        - type: http
        - name: BearerAuth
@@ -1444,7 +1608,7 @@ open class DiscovrAPI {
     /**
      Record playback progress
      - POST /profile/scrobble/{mediaId}
-     - Scrobbling is Discovr's single-call way to track playback. One call updates live resume progress, watch history, completion, and the watchlist.  Send the viewer's real position when playback starts (not `0` when resuming), about every 30 seconds while watching, and right away on pause, resume, seek, and completion. Discovr handles the rest:  - The title stays in Continue Watching until the movie or episode crosses 80%. - Once progress reaches 20% or more, the title is automatically removed from the watchlist — for both movies and TV shows. - Once progress reaches 80% or more, the movie or episode is marked watched and leaves Continue Watching. Lower progress later (such as a rewind) moves the live position without undoing completion — use `markUnwatched` to undo a watch. - For TV shows, include `season` and `episode` in `tv`. When an episode crosses 80%, the response includes `completedSeasons` listing every season now fully watched.  **Auth tier:** session — send your session token in `Authorization: Bearer`. 
+     - Scrobbling is Discovr's single-call way to track playback. One call updates live resume progress, watch history, completion, and the watchlist.  Send the viewer's real position when playback starts (not `0` when resuming), about every 30 seconds while watching, and right away on pause, resume, seek, and completion. Discovr handles the rest:  - While progress is below 80%, the title stays in Continue Watching with `status: \"in_progress\"`. - Once progress reaches 20% or more, the title is automatically removed from the watchlist — for both movies and TV shows. - Once progress reaches 80% or more, the movie or episode is marked watched. Movies leave Continue Watching; for TV shows, if another aired regular-season episode follows, the show advances to `status: \"up_next\"` (pointing at the next aired episode with `progress: 0` and a `reason`), otherwise it leaves Continue Watching. Lower progress later (such as a rewind) moves the live position without undoing completion — use `markUnwatched` to undo a watch. - For TV shows, include `season` and `episode` in `tv`. When an episode crosses 80%, the response includes `completedSeasons` listing every season now fully watched.  **Auth tier:** session — send your session token in `Authorization: Bearer`. 
      - Bearer Token:
        - type: http
        - name: BearerAuth

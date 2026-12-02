@@ -5,7 +5,7 @@ description: "Build a movie or TV sheet from MV_/TV_ ids—getMedia plus images,
 
 Opening a movie or TV title gives you a Discovr **`mediaId`** (**`MV_…`** · **`TV_…`**)—usually from a [row](/guides/rows) or [page hero](/guides/pages). A common **details** screen stitches together:
 
-- **[`getMedia()`](/sdk-reference/media/get-media)** · **[`getMediaAssets()`](/sdk-reference/media/get-media-assets)** — copy, **`media_type`**, artwork (backdrop, poster, logo), and a **trailer** when available. The trailer is a YouTube link (`key` and `url`), not a video file, so it only plays where you have a YouTube player. On a platform without one, such as Apple TV, leave the trailer out or hand it off to another device.
+- **[`getMedia()`](/sdk-reference/media/get-media)** · **[`getMediaAssets()`](/sdk-reference/media/get-media-assets)** — copy, **`media_type`**, artwork (backdrop, poster, logo), and the title's **`videos`**: trailers, teasers, clips and featurettes, in the catalogue's order. Each is a link to the video on its site (`site`, `key`, `url`), not a video file, so it only plays where you have a player for that site, such as YouTube's. The order isn't a ranking: choose by `type`, `official`, `iso_639_1` or `published_at`. For example, take the first official `Trailer`, then any `Teaser`. Row and hero items already carry `videos`, so a preview doesn't need `getMediaAssets()`.
 - **TV:** season list comes from **`getMedia`**; when the viewer picks one, **[`getSeasonDetails()`](/sdk-reference/media/get-season-details)** fills the episode list.
 - **Optional rail:** **[`getSimilarRecommendations()`](/sdk-reference/media/get-similar-recommendations)** for related titles—skip the section when it’s empty.
 
@@ -227,4 +227,4 @@ func loadSimilar(client: DiscovrClient, mediaId: String) async -> [SimilarResult
 
 ---
 
-**Next:** [Search — let users find titles by name or cast](/guides/media/search)
+**Next:** [Skip segments — add Skip Intro and Next Episode markers to your player](/guides/media/segments)

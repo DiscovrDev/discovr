@@ -68,7 +68,7 @@ open class MediaAPI {
     /**
      Get media assets
      - GET /media/{mediaId}/assets
-     - Returns the best-available poster, backdrop, logo, and trailer for a title — one resolved URL per asset type. Uses English/language-neutral preference for images, and picks the best official trailer when one is available.  Row items already carry `logo_path` and `trailer` when they are served, so you only need this for a title you reached some other way, such as search.  **Auth tier:** session — send your session token in `Authorization: Bearer`. The response is generic catalog metadata, but the call needs a profile: the title you open is attributed to it. 
+     - Returns the best-available poster, backdrop and logo for a title (one resolved image per type, preferring English or language-neutral images), and its videos.  Row and hero items already carry `logo_path` and `videos` when they are served, so you only need this for a title you reached some other way, such as search.  **Auth tier:** session — send your session token in `Authorization: Bearer`. The response is generic catalog metadata, but the call needs a profile: the title you open is attributed to it. 
      - Bearer Token:
        - type: http
        - name: BearerAuth
@@ -93,6 +93,61 @@ open class MediaAPI {
         let localVariableHeaderParameters = APIHelper.rejectNilHeaders(localVariableNillableHeaders)
 
         let localVariableRequestBuilder: RequestBuilder<MediaAssetsResponse>.Type = apiConfiguration.requestBuilderFactory.getBuilder()
+
+        return localVariableRequestBuilder.init(method: "GET", URLString: (localVariableUrlComponents?.string ?? localVariableURLString), parameters: localVariableParameters, headers: localVariableHeaderParameters, requiresAuthentication: true, apiConfiguration: apiConfiguration)
+    }
+
+    /**
+     Get skip segments
+     
+     - parameter mediaId: (path) The unique identifier of the media item. Use &#x60;MV_&lt;id&gt;&#x60; for movies or &#x60;TV_&lt;id&gt;&#x60; for TV shows (e.g., &#x60;MV_533535&#x60;, &#x60;TV_1396&#x60;).  Also accepts an item&#39;s &#x60;ref&#x60; in place of the id. Prefer the &#x60;ref&#x60; when you have one — it resolves to the same title and sharpens the user&#39;s recommendations.  
+     - parameter season: (query) Season number (0 for specials). Required for TV shows (&#x60;TV_*&#x60;); omit for movies (&#x60;MV_*&#x60;). (optional)
+     - parameter episode: (query) Episode number within the season (starting at 1). Required for TV shows (&#x60;TV_*&#x60;); omit for movies (&#x60;MV_*&#x60;). (optional)
+     - parameter durationMs: (query) Optional media duration in milliseconds as reported by the player, used to improve timestamp alignment across different cuts or releases. (optional)
+     - parameter apiConfiguration: The configuration for the http request.
+     - returns: SkipSegmentsResponse
+     */
+    @available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 6.0, *)
+    open class func getMediaSegments(mediaId: String, season: Int? = nil, episode: Int? = nil, durationMs: Int? = nil, apiConfiguration: DiscovrAPIConfiguration = DiscovrAPIConfiguration.shared) async throws(ErrorResponse) -> SkipSegmentsResponse {
+        return try await getMediaSegmentsWithRequestBuilder(mediaId: mediaId, season: season, episode: episode, durationMs: durationMs, apiConfiguration: apiConfiguration).execute().body
+    }
+
+    /**
+     Get skip segments
+     - GET /media/{mediaId}/segments
+     - Returns timestamped skip markers (intro, recap, outro/credits, preview, and post-credits) for a TV episode or movie so your player can offer Skip buttons or trigger Next Episode prompts.  For TV shows (`TV_<id>`), both `season` and `episode` are required. For movies (`MV_<id>`), omit both.  An empty `segments` array is a normal response when no markers are available for a title — hide skip controls rather than treating it as an error. Passing `durationMs` when your player knows the media duration improves timestamp accuracy across different cuts or releases.  **Auth tier:** session — send your session token in `Authorization: Bearer`. 
+     - Bearer Token:
+       - type: http
+       - name: BearerAuth
+     - parameter mediaId: (path) The unique identifier of the media item. Use &#x60;MV_&lt;id&gt;&#x60; for movies or &#x60;TV_&lt;id&gt;&#x60; for TV shows (e.g., &#x60;MV_533535&#x60;, &#x60;TV_1396&#x60;).  Also accepts an item&#39;s &#x60;ref&#x60; in place of the id. Prefer the &#x60;ref&#x60; when you have one — it resolves to the same title and sharpens the user&#39;s recommendations.  
+     - parameter season: (query) Season number (0 for specials). Required for TV shows (&#x60;TV_*&#x60;); omit for movies (&#x60;MV_*&#x60;). (optional)
+     - parameter episode: (query) Episode number within the season (starting at 1). Required for TV shows (&#x60;TV_*&#x60;); omit for movies (&#x60;MV_*&#x60;). (optional)
+     - parameter durationMs: (query) Optional media duration in milliseconds as reported by the player, used to improve timestamp alignment across different cuts or releases. (optional)
+     - parameter apiConfiguration: The configuration for the http request.
+     - returns: RequestBuilder<SkipSegmentsResponse> 
+     */
+    open class func getMediaSegmentsWithRequestBuilder(mediaId: String, season: Int? = nil, episode: Int? = nil, durationMs: Int? = nil, apiConfiguration: DiscovrAPIConfiguration = DiscovrAPIConfiguration.shared) -> RequestBuilder<SkipSegmentsResponse> {
+        var localVariablePath = "/media/{mediaId}/segments"
+        let mediaIdPreEscape = "\(APIHelper.mapValueToPathItem(mediaId))"
+        let mediaIdPostEscape = mediaIdPreEscape.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? ""
+        localVariablePath = localVariablePath.replacingOccurrences(of: "{mediaId}", with: mediaIdPostEscape, options: .literal, range: nil)
+        let localVariableURLString = apiConfiguration.basePath + localVariablePath
+        let localVariableParameters: [String: any Sendable]? = nil
+
+        var localVariableUrlComponents = URLComponents(string: localVariableURLString)
+        localVariableUrlComponents?.queryItems = APIHelper.mapValuesToQueryItems([
+            "season": (wrappedValue: season?.asParameter(codableHelper: apiConfiguration.codableHelper), isExplode: true),
+            "episode": (wrappedValue: episode?.asParameter(codableHelper: apiConfiguration.codableHelper), isExplode: true),
+            "durationMs": (wrappedValue: durationMs?.asParameter(codableHelper: apiConfiguration.codableHelper), isExplode: true),
+        ])
+
+        let localVariableNillableHeaders: [String: (any Sendable)?] = [
+            :
+        ]
+
+        let localVariableHeaderParameters = APIHelper.rejectNilHeaders(localVariableNillableHeaders)
+
+        let localVariableRequestBuilder: RequestBuilder<SkipSegmentsResponse>.Type = apiConfiguration.requestBuilderFactory.getBuilder()
 
         return localVariableRequestBuilder.init(method: "GET", URLString: (localVariableUrlComponents?.string ?? localVariableURLString), parameters: localVariableParameters, headers: localVariableHeaderParameters, requiresAuthentication: true, apiConfiguration: apiConfiguration)
     }

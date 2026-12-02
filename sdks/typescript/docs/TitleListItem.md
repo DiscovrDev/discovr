@@ -13,6 +13,7 @@ Name | Type
 `title` | string
 `posterPath` | { [key: string]: string; }
 `backdropPath` | { [key: string]: string; }
+`logoPath` | { [key: string]: string; }
 `rating` | [Rating](Rating.md)
 `watchlist` | boolean
 `updatedAt` | Date
@@ -35,6 +36,7 @@ const example = {
   "title": Fight Club,
   "posterPath": {w185=https://cdn.example.com/w185/kqjL17yufvn9OVLyXYpvtyrFfak.jpg, w500=https://cdn.example.com/w500/kqjL17yufvn9OVLyXYpvtyrFfak.jpg, original=https://cdn.example.com/original/kqjL17yufvn9OVLyXYpvtyrFfak.jpg},
   "backdropPath": {w185=https://cdn.example.com/w185/kqjL17yufvn9OVLyXYpvtyrFfak.jpg, w500=https://cdn.example.com/w500/kqjL17yufvn9OVLyXYpvtyrFfak.jpg, original=https://cdn.example.com/original/kqjL17yufvn9OVLyXYpvtyrFfak.jpg},
+  "logoPath": {w185=https://cdn.example.com/w185/wwemzKWzjKYJFfCeiB57q3r4Bcm.png, w500=https://cdn.example.com/w500/wwemzKWzjKYJFfCeiB57q3r4Bcm.png, original=https://cdn.example.com/original/wwemzKWzjKYJFfCeiB57q3r4Bcm.png},
   "rating": null,
   "watchlist": false,
   "updatedAt": 2026-01-15T20:00:00.000Z,

@@ -5,7 +5,7 @@ description: "Mark a title, season, or episode as unwatched"
 
 Takes a movie, a TV show, a season, or an episode back to unwatched in one atomic call.
 
-It removes the watched state for that scope and clears any in-progress Continue Watching position inside it. Calling it for a title that isn't watched changes nothing and still succeeds, so it's safe to retry.
+It removes the watched state for that scope, clears any in-progress Continue Watching position inside it, and clears any `up_next` entry on a TV show. Calling it for a title that isn't watched changes nothing and still succeeds, so it's safe to retry.
 
 For TV shows, `season` and `episode` choose how much to undo:
 
@@ -45,9 +45,11 @@ Returns the title's updated `TitleState`, so you don't need to refetch `getTitle
 },
   "plays": 7,
   "playback": {
+  "status": "in_progress" /* PlaybackStatus: "in_progress", "up_next" */,
   "progress": 45.5,
   "season": 2,
   "episode": 5,
+  "reason": "string",
   "updatedAt": "string" /* date-time */
 },
   "providers": [

@@ -154,9 +154,10 @@ export function generateKotlin(ops: ParsedOperation[]): string {
 
 			if (cacheable) {
 				const ttlMs = op.cachePolicy === "ttl" ? `${op.cacheTtlSeconds! * 1000}L` : "null";
+				const sessionArg = tier === "session" ? ", sessionScoped = true" : "";
 				lines.push(`    suspend fun ${op.operationId}(${args}): ${returnType} =`);
 				lines.push(
-					`        _cache.wrap(${JSON.stringify(op.operationId)}, ${buildKtCacheKeyMap(op)}, ${ttlMs}, bypassCache) { ${call} }`,
+					`        _cache.wrap(${JSON.stringify(op.operationId)}, ${buildKtCacheKeyMap(op)}, ${ttlMs}, bypassCache${sessionArg}) { ${call} }`,
 				);
 			} else if (invalidates.length > 0) {
 				lines.push(`    suspend fun ${op.operationId}(${args}): ${returnType} {`);

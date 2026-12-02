@@ -22,13 +22,13 @@ import {
 } from './PlaybackItem';
 
 /**
- * Paginated list of items with live playback progress.
+ * Paginated list of Continue Watching items (`in_progress` and `up_next`), ordered most recently updated first.
  * @export
  * @interface PlaybackListResponse
  */
 export interface PlaybackListResponse {
     /**
-     * Array of playback items.
+     * Array of Continue Watching items (`in_progress` and `up_next`), ordered by `updatedAt` descending.
      * @type {Array<PlaybackItem>}
      * @memberof PlaybackListResponse
      */

@@ -50,6 +50,7 @@ import api.discovr.models.SeasonDetailsResponse
 import api.discovr.models.SeasonState
 import api.discovr.models.SimilarResponse
 import api.discovr.models.SimilarResult
+import api.discovr.models.SkipSegmentsResponse
 import api.discovr.models.SuccessMessage
 import api.discovr.models.TitleListItem
 import api.discovr.models.TitleListResponse
@@ -128,6 +129,8 @@ class DiscovrClient(
     override val _cache = _DiscovrCache(
         enabled = cache,
         retryScope = { if (_auth.isSignedIn) _auth.getActiveProfileId() else null },
+        ensureSessionFresh = { _auth.ensureFreshSnapshot() },
+        currentSnapshot = { _auth.currentSnapshotId },
     )
 
     // Wire the session API: bearerTokenProvider fetches a fresh session token
@@ -158,15 +161,16 @@ class DiscovrClient(
                 _cache.clearForSnapshot(_auth.sessionState.value.snapshotId, retryable = sameProfile)
             }
         }
-        // Wipe cached data without retrying if a forced sign-out occurs (e.g.
-        // expired/revoked refresh token during 401 recovery).
+        // Wipe cached data without retrying if a forced sign-out or profile clear occurs.
         cacheScope.launch {
             var wasSignedIn = _auth.isSignedIn
+            var lastProfileId = _auth.getActiveProfileId()
             _auth.state.collect { state ->
-                if (wasSignedIn && !state.signedIn) {
+                if ((wasSignedIn && !state.signedIn) || (lastProfileId != null && state.profileId == null)) {
                     _cache.clear(retryable = false)
                 }
                 wasSignedIn = state.signedIn
+                lastProfileId = state.profileId
             }
         }
     }
@@ -209,6 +213,15 @@ class DiscovrClient(
 
     /** Returns the currently selected profile ID, or null. */
     fun getActiveProfileId(): String? = _auth.getActiveProfileId()
+
+    /** Whether the active profile is persisted across launches. */
+    val rememberProfile: Boolean get() = _auth.rememberProfile
+
+    /**
+     * Change whether the active profile is persisted across launches and
+     * immediately update stored credentials.
+     */
+    fun setRememberProfile(enabled: Boolean) = _auth.setRememberProfile(enabled)
 
     /**
      * Sign in to a throwaway demo sandbox — no credentials or sign-up needed.
@@ -276,6 +289,36 @@ class DiscovrClient(
     suspend fun switchProfile(profileId: String) {
         _auth.switchProfile(profileId)
         _cache.clearAndMarkSnapshot(_auth.sessionState.value.snapshotId, retryable = false)
+    }
+
+    /**
+     * Clear the active profile and cached responses without signing out.
+     * Use this when returning to a "Who's watching?" screen after a long break
+     * or when switching viewers before a new profile is chosen.
+     */
+    suspend fun clearProfile() {
+        // Clear auth state before awaiting cache.clear so no concurrent call can
+        // acquire the old profile's session token during the suspension window.
+        _auth.clearProfile()
+        _cache.clear(retryable = false)
+    }
+
+    /**
+     * Check whether the active profile's session has expired and, if so, renew
+     * it proactively (for example when an app returns to the foreground).
+     *
+     * Returns `false` with no network call when no profile is active or the
+     * session is still fresh. When expired, renews the session, clears cached
+     * page data and emits [recommendationChanges] if recommendations turned
+     * over, and returns `true` iff they did.
+     */
+    suspend fun refreshSession(): Boolean {
+        val rotatedSnapshot = _auth.refreshSessionIfExpired()
+        if (rotatedSnapshot != null) {
+            _cache.clearForSnapshot(rotatedSnapshot, retryable = true)
+            return true
+        }
+        return false
     }
 
     /** Revoke the current device's refresh token and clear local state. */
@@ -441,6 +484,22 @@ class DiscovrClient(
     suspend fun getMediaAssets(item: SearchResult, bypassCache: Boolean = false): MediaAssetsResponse = getMediaAssets(item.refOrId(), bypassCache)
     suspend fun getMediaAssets(item: SimilarResult, bypassCache: Boolean = false): MediaAssetsResponse = getMediaAssets(item.refOrId(), bypassCache)
     suspend fun getMediaAssets(item: KnownForItem, bypassCache: Boolean = false): MediaAssetsResponse = getMediaAssets(item.refOrId(), bypassCache)
+
+    suspend fun getMediaSegments(item: MediaItem, season: Int? = null, episode: Int? = null, durationMs: Int? = null, bypassCache: Boolean = false): SkipSegmentsResponse = getMediaSegments(item.refOrId(), season, episode, durationMs, bypassCache)
+    suspend fun getMediaSegments(item: TitleListItem, season: Int? = null, episode: Int? = null, durationMs: Int? = null, bypassCache: Boolean = false): SkipSegmentsResponse = getMediaSegments(item.refOrId(), season, episode, durationMs, bypassCache)
+    suspend fun getMediaSegments(item: PlaybackItem, season: Int? = null, episode: Int? = null, durationMs: Int? = null, bypassCache: Boolean = false): SkipSegmentsResponse {
+        val usePlaybackEpisode = season == null && episode == null && item.season != null && item.episode != null
+        return getMediaSegments(
+            item.refOrId(),
+            if (usePlaybackEpisode) item.season else season,
+            if (usePlaybackEpisode) item.episode else episode,
+            durationMs,
+            bypassCache,
+        )
+    }
+    suspend fun getMediaSegments(item: SearchResult, season: Int? = null, episode: Int? = null, durationMs: Int? = null, bypassCache: Boolean = false): SkipSegmentsResponse = getMediaSegments(item.refOrId(), season, episode, durationMs, bypassCache)
+    suspend fun getMediaSegments(item: SimilarResult, season: Int? = null, episode: Int? = null, durationMs: Int? = null, bypassCache: Boolean = false): SkipSegmentsResponse = getMediaSegments(item.refOrId(), season, episode, durationMs, bypassCache)
+    suspend fun getMediaSegments(item: KnownForItem, season: Int? = null, episode: Int? = null, durationMs: Int? = null, bypassCache: Boolean = false): SkipSegmentsResponse = getMediaSegments(item.refOrId(), season, episode, durationMs, bypassCache)
 
     suspend fun getSimilarRecommendations(item: MediaItem, language: String? = null, page: Int? = null, bypassCache: Boolean = false): SimilarResponse = getSimilarRecommendations(item.refOrId(), language, page, bypassCache)
     suspend fun getSimilarRecommendations(item: TitleListItem, language: String? = null, page: Int? = null, bypassCache: Boolean = false): SimilarResponse = getSimilarRecommendations(item.refOrId(), language, page, bypassCache)

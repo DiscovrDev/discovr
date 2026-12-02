@@ -1,0 +1,75 @@
+get:
+  tags:
+    - Discovr
+    - Media
+  summary: Get skip segments
+  description: |
+    Returns timestamped skip markers (intro, recap, outro/credits, preview, and post-credits) for a TV episode or movie so your player can offer Skip buttons or trigger Next Episode prompts.
+
+    For TV shows (`TV_<id>`), both `season` and `episode` are required. For movies (`MV_<id>`), omit both.
+
+    An empty `segments` array is a normal response when no markers are available for a title — hide skip controls rather than treating it as an error. Passing `durationMs` when your player knows the media duration improves timestamp accuracy across different cuts or releases.
+
+    **Auth tier:** session — send your session token in `Authorization: Bearer`.
+  operationId: getMediaSegments
+  x-tier: session
+  x-cache-policy: session
+  security:
+    - BearerAuth: []
+  parameters:
+    - name: mediaId
+      in: path
+      required: true
+      description: |
+        The unique identifier of the media item. Use `MV_<id>` for movies or `TV_<id>` for TV shows (e.g., `MV_533535`, `TV_1396`).
+
+        Also accepts an item's `ref` in place of the id. Prefer the `ref` when you have one — it resolves to the same title and sharpens the user's recommendations.
+      schema:
+        type: string
+        pattern: '^(MV|TV)_\d+(@[0-9A-Za-z_-]+)?$'
+    - name: season
+      in: query
+      required: false
+      description: Season number (0 for specials). Required for TV shows (`TV_*`); omit for movies (`MV_*`).
+      schema:
+        type: integer
+        minimum: 0
+        example: 1
+    - name: episode
+      in: query
+      required: false
+      description: Episode number within the season (starting at 1). Required for TV shows (`TV_*`); omit for movies (`MV_*`).
+      schema:
+        type: integer
+        minimum: 1
+        example: 2
+    - name: durationMs
+      in: query
+      required: false
+      description: Optional media duration in milliseconds as reported by the player, used to improve timestamp alignment across different cuts or releases.
+      schema:
+        type: integer
+        minimum: 1000
+        maximum: 86400000
+        example: 2880000
+  responses:
+    "200":
+      description: Skip segments returned successfully.
+      content:
+        application/json:
+          schema:
+            $ref: "./schemas.yaml#/SkipSegmentsResponse"
+    "400":
+      $ref: "../shared/responses.yaml#/BadRequest"
+    "401":
+      $ref: "../shared/responses.yaml#/Unauthorized"
+    "403":
+      $ref: "../shared/responses.yaml#/Forbidden"
+    "404":
+      $ref: "../shared/responses.yaml#/NotFound"
+    "429":
+      $ref: "../shared/responses.yaml#/RateLimited"
+    "500":
+      $ref: "../shared/responses.yaml#/InternalServerError"
+    "503":
+      $ref: "../shared/responses.yaml#/ServiceUnavailable"

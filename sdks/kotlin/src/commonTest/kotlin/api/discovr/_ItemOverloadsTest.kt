@@ -7,6 +7,7 @@ import api.discovr.models.KnownForItem
 import api.discovr.models.MediaItem
 import api.discovr.models.NavigationItem
 import api.discovr.models.PlaybackItem
+import api.discovr.models.PlaybackStatus
 import api.discovr.models.ProviderItem
 import api.discovr.models.Rating
 import api.discovr.models.SearchResult
@@ -42,6 +43,7 @@ class ItemOverloadsTest {
     private val successJson = """{"message":"ok"}"""
     private val mediaJson = """{"id":"MV_550","media_type":"movie","movie":{"id":"MV_550","tmdb_id":550,"title":"Fight Club","genres":[]}}"""
     private val assetsJson = """{"images":{"posters":[],"backdrops":[],"logos":[]},"videos":[]}"""
+    private val segmentsJson = """{"media_id":"TV_1396","season":2,"episode":5,"segments":[{"type":"intro","start_ms":10000,"end_ms":45000},{"type":"outro","start_ms":2700000,"end_ms":null}]}"""
     private val similarJson = """{"page":1,"results":[],"total_pages":1,"total_results":0}"""
     private val seasonDetailsJson = """{"show_id":"TV_1396","show_tmdb_id":1396,"id":1,"name":"Season 1","season_number":1,"episodes":[]}"""
     private val seasonStateJson = """{"season":1,"completed":false,"episodes":[]}"""
@@ -50,14 +52,20 @@ class ItemOverloadsTest {
     private val rowJson = """{"id":"row_1","title":"Row","pageId":"pProv8","type":"media","index":0,"createdAt":"2026-01-01T00:00:00Z"}"""
     private val rowItemsJson = """{"items":[],"hasMore":false}"""
 
-    private fun testClient(recordedPaths: MutableList<String>, recordedBodies: MutableList<String>): DiscovrClient {
+    private fun testClient(
+        recordedPaths: MutableList<String>,
+        recordedBodies: MutableList<String>,
+        recordedQueries: MutableList<String>,
+    ): DiscovrClient {
         val engine = MockEngine { request ->
             recordedPaths.add("${request.method.value} ${request.url.encodedPath}")
+            recordedQueries.add(request.url.encodedQuery)
             val bodyText = (request.body as? TextContent)?.text ?: ""
             recordedBodies.add(bodyText)
             val path = request.url.encodedPath
             val json = when {
                 path.endsWith("/assets") -> assetsJson
+                path.endsWith("/segments") -> segmentsJson
                 path.endsWith("/similar") -> similarJson
                 path.contains("/seasons/") && path.startsWith("/media/") -> seasonDetailsJson
                 path.contains("/seasons/") && path.startsWith("/profile/titles/") -> seasonStateJson
@@ -88,7 +96,8 @@ class ItemOverloadsTest {
     fun titleAndTileOverloadsPreferRefAndFallBackToIdOrPageId() = runTest {
         val paths = mutableListOf<String>()
         val bodies = mutableListOf<String>()
-        val client = testClient(paths, bodies)
+        val queries = mutableListOf<String>()
+        val client = testClient(paths, bodies, queries)
 
         val at = Instant.fromEpochSeconds(0)
         val mediaItem = MediaItem(
@@ -111,6 +120,7 @@ class ItemOverloadsTest {
         val playbackItem = PlaybackItem(
             id = "TV_1396",
             mediaType = PlaybackItem.MediaType.tv,
+            status = PlaybackStatus.in_progress,
             title = "Breaking Bad",
             posterPath = emptyMap(),
             backdropPath = emptyMap(),
@@ -127,6 +137,8 @@ class ItemOverloadsTest {
 
         client.getMedia(mediaItem)
         client.getMediaAssets(searchItem)
+        client.getMediaSegments(mediaItem)
+        client.getMediaSegments(playbackItem)
         client.getSimilarRecommendations(similarItem)
         client.getSeasonDetails(knownForItem, seasonNumber = 1)
         client.getTitleState(mediaItem, providers = true)
@@ -167,6 +179,12 @@ class ItemOverloadsTest {
                 Regex("\"episode\"\\s*:\\s*5").containsMatchIn(trackerBody),
             "Expected PlaybackItem tv default in $trackerBody",
         )
-        assertEquals(19, paths.size)
+        val segIdx = paths.indexOfLast { it.endsWith("/segments") }
+        assertTrue(segIdx >= 0, "Expected /segments request in $paths")
+        assertTrue(
+            queries[segIdx].contains("season=2") && queries[segIdx].contains("episode=5"),
+            "Expected PlaybackItem season/episode default in query '${queries[segIdx]}'",
+        )
+        assertEquals(21, paths.size)
     }
 }

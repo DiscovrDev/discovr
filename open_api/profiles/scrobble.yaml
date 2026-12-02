@@ -8,9 +8,9 @@ post:
 
     Send the viewer's real position when playback starts (not `0` when resuming), about every 30 seconds while watching, and right away on pause, resume, seek, and completion. Discovr handles the rest:
 
-    - The title stays in Continue Watching until the movie or episode crosses 80%.
+    - While progress is below 80%, the title stays in Continue Watching with `status: "in_progress"`.
     - Once progress reaches 20% or more, the title is automatically removed from the watchlist — for both movies and TV shows.
-    - Once progress reaches 80% or more, the movie or episode is marked watched and leaves Continue Watching. Lower progress later (such as a rewind) moves the live position without undoing completion — use `markUnwatched` to undo a watch.
+    - Once progress reaches 80% or more, the movie or episode is marked watched. Movies leave Continue Watching; for TV shows, if another aired regular-season episode follows, the show advances to `status: "up_next"` (pointing at the next aired episode with `progress: 0` and a `reason`), otherwise it leaves Continue Watching. Lower progress later (such as a rewind) moves the live position without undoing completion — use `markUnwatched` to undo a watch.
     - For TV shows, include `season` and `episode` in `tv`. When an episode crosses 80%, the response includes `completedSeasons` listing every season now fully watched.
 
     **Auth tier:** session — send your session token in `Authorization: Bearer`.

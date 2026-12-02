@@ -15,27 +15,31 @@
 
 package api.discovr.models
 
+import api.discovr.models.PlaybackStatus
 
 import kotlinx.serialization.*
 import kotlinx.serialization.descriptors.*
 import kotlinx.serialization.encoding.*
 
 /**
- * A media item with live playback progress. `progress` is 0–100.
+ * A Continue Watching item — either mid-watch (`status: \"in_progress\"`, `progress` 0–100) or the next aired TV episode queued after finishing an episode (`status: \"up_next\"`, `progress: 0`).
  *
  * @param id The DiscovrID (`TV_<number>` or `MV_<number>`).
  * @param mediaType The type of media.
+ * @param status 
  * @param title The title of the media.
  * @param posterPath Poster image URLs keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`).
  * @param backdropPath Backdrop image URLs keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`).
  * @param createdAt ISO 8601 timestamp indicating when the item was first added to Continue Watching.
  * @param ref This item's `id` with the list it came from attached.  Prefer it wherever you'd pass this item's `id` onward — opening its detail screen, scrobbling it, or removing it from Continue Watching. A bare `id` always works; `ref` is never required. 
+ * @param logoPath Title logo image URLs (English preferred) keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`). `null` when the title has no logo, or the catalogue couldn't be reached.
  * @param episodeImage Episode still image URLs keyed by width bucket. Only present for episode-level playback items.
  * @param episodeTitle The title of the episode (only present for episode-level playback items).
  * @param progress Playback progress percentage (0–100).
  * @param updatedAt ISO 8601 timestamp indicating when playback was last updated.
  * @param season Season number (only for TV shows).
  * @param episode Episode number (only for TV shows).
+ * @param reason Present on `up_next` items to explain why the episode is queued — for example `\"next_episode\"` (next episode in the same season) or `\"next_season\"` (first episode of the next season). Treat this as an open string and tolerate unknown future values. 
  */
 @Serializable
 
@@ -48,20 +52,25 @@ data class PlaybackItem (
     /* The type of media. */
     @SerialName(value = "mediaType") @Required val mediaType: PlaybackItem.MediaType,
 
+    @SerialName(value = "status") @Required val status: PlaybackStatus,
+
     /* The title of the media. */
     @SerialName(value = "title") @Required val title: kotlin.String,
 
     /* Poster image URLs keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`). */
-    @SerialName(value = "poster_path") @Required val posterPath: kotlin.collections.Map<kotlin.String, kotlin.String>,
+    @SerialName(value = "poster_path") @Required val posterPath: kotlin.collections.Map<kotlin.String, kotlin.String>?,
 
     /* Backdrop image URLs keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`). */
-    @SerialName(value = "backdrop_path") @Required val backdropPath: kotlin.collections.Map<kotlin.String, kotlin.String>,
+    @SerialName(value = "backdrop_path") @Required val backdropPath: kotlin.collections.Map<kotlin.String, kotlin.String>?,
 
     /* ISO 8601 timestamp indicating when the item was first added to Continue Watching. */
     @SerialName(value = "createdAt") @Required val createdAt: kotlin.time.Instant,
 
     /* This item's `id` with the list it came from attached.  Prefer it wherever you'd pass this item's `id` onward — opening its detail screen, scrobbling it, or removing it from Continue Watching. A bare `id` always works; `ref` is never required.  */
     @SerialName(value = "ref") val ref: kotlin.String? = null,
+
+    /* Title logo image URLs (English preferred) keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`). `null` when the title has no logo, or the catalogue couldn't be reached. */
+    @SerialName(value = "logo_path") val logoPath: kotlin.collections.Map<kotlin.String, kotlin.String>? = null,
 
     /* Episode still image URLs keyed by width bucket. Only present for episode-level playback items. */
     @SerialName(value = "episode_image") val episodeImage: kotlin.collections.Map<kotlin.String, kotlin.String>? = null,
@@ -79,7 +88,10 @@ data class PlaybackItem (
     @SerialName(value = "season") val season: kotlin.Int? = null,
 
     /* Episode number (only for TV shows). */
-    @SerialName(value = "episode") val episode: kotlin.Int? = null
+    @SerialName(value = "episode") val episode: kotlin.Int? = null,
+
+    /* Present on `up_next` items to explain why the episode is queued — for example `\"next_episode\"` (next episode in the same season) or `\"next_season\"` (first episode of the next season). Treat this as an open string and tolerate unknown future values.  */
+    @SerialName(value = "reason") val reason: kotlin.String? = null
 
 ) {
 

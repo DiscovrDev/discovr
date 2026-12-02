@@ -68,7 +68,7 @@ export interface SeasonDetailsResponse {
      * @type {{ [key: string]: string; }}
      * @memberof SeasonDetailsResponse
      */
-    posterPath?: { [key: string]: string; };
+    posterPath?: { [key: string]: string; } | null;
     /**
      * The number of the season
      * @type {number}

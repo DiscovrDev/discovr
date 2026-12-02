@@ -13,42 +13,66 @@
  */
 
 import { mapValues } from '../runtime';
+import type { PlaybackStatus } from './PlaybackStatus';
+import {
+    PlaybackStatusFromJSON,
+    PlaybackStatusFromJSONTyped,
+    PlaybackStatusToJSON,
+    PlaybackStatusToJSONTyped,
+} from './PlaybackStatus';
+
 /**
- * The active profile's live resume position for an in-progress title.
+ * The active profile's Continue Watching state for a title — either a live resume position (`in_progress`) or the next aired episode of a TV series (`up_next`).
  * @export
  * @interface TitlePlayback
  */
 export interface TitlePlayback {
     /**
-     * How far through the movie or episode the viewer is, as a percentage (0–100).
+     * 
+     * @type {PlaybackStatus}
+     * @memberof TitlePlayback
+     */
+    status: PlaybackStatus;
+    /**
+     * How far through the movie or episode the viewer is, as a percentage (0–100). `0` for `up_next` items.
      * @type {number}
      * @memberof TitlePlayback
      */
     progress?: number;
     /**
-     * Season number of the episode currently being watched (TV shows only).
+     * Season number of the active or up-next episode (TV shows only).
      * @type {number}
      * @memberof TitlePlayback
      */
     season?: number;
     /**
-     * Episode number currently being watched (TV shows only).
+     * Episode number of the active or up-next episode (TV shows only).
      * @type {number}
      * @memberof TitlePlayback
      */
     episode?: number;
     /**
-     * When this position was last recorded.
+     * Present when `status` is `"up_next"` to explain why the episode is queued — for example `"next_episode"` (next episode in the same season) or `"next_season"` (first episode of the next season). Treat this as an open string and tolerate unknown future values.
+     * 
+     * @type {string}
+     * @memberof TitlePlayback
+     */
+    reason?: string;
+    /**
+     * When this state was last updated.
      * @type {Date}
      * @memberof TitlePlayback
      */
     updatedAt: Date;
 }
 
+
+
 /**
  * Check if a given object implements the TitlePlayback interface.
  */
 export function instanceOfTitlePlayback(value: object): value is TitlePlayback {
+    if (!('status' in value) || value['status'] === undefined) return false;
     if (!('updatedAt' in value) || value['updatedAt'] === undefined) return false;
     return true;
 }
@@ -63,9 +87,11 @@ export function TitlePlaybackFromJSONTyped(json: any, ignoreDiscriminator: boole
     }
     return {
         
+        'status': PlaybackStatusFromJSON(json['status']),
         'progress': json['progress'] == null ? undefined : json['progress'],
         'season': json['season'] == null ? undefined : json['season'],
         'episode': json['episode'] == null ? undefined : json['episode'],
+        'reason': json['reason'] == null ? undefined : json['reason'],
         'updatedAt': (new Date(json['updatedAt'])),
     };
 }
@@ -81,9 +107,11 @@ export function TitlePlaybackToJSONTyped(value?: TitlePlayback | null, ignoreDis
 
     return {
         
+        'status': PlaybackStatusToJSON(value['status']),
         'progress': value['progress'],
         'season': value['season'],
         'episode': value['episode'],
+        'reason': value['reason'],
         'updatedAt': value['updatedAt'].toISOString(),
     };
 }

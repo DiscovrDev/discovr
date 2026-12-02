@@ -1,0 +1,56 @@
+---
+title: "refreshSession()"
+description: "Check an idle session when your app returns to the foreground"
+---
+
+Proactively renews the active profile's session if it expired while the app was idle or suspended in the background. When no profile is active or the session is still live, it returns false immediately without making a network request. When the session has expired, it renews it and returns true if recommendations turned over (also firing onRecommendationsChanged and clearing stale cached pages). It never forces a turnover early — recommendations still refresh only on their normal roughly-30-minute clock.
+
+## Signature
+
+<CodeGroup>
+
+```typescript TypeScript
+refreshSession(): Promise<boolean>
+```
+
+```kotlin Kotlin
+suspend fun refreshSession(): Boolean
+```
+
+```swift Swift
+func refreshSession() async throws -> Bool
+```
+
+</CodeGroup>
+
+## Returns
+
+`boolean / Boolean / Bool` — true if the expired session renewed into fresh recommendations; false if still live, unchanged, or no profile is active.
+
+## Example
+
+<CodeGroup>
+
+```typescript TypeScript
+// When the app or browser tab comes back to the foreground:
+const turnedOver = await client.refreshSession();
+if (turnedOver) {
+	markRecommendationsStale();
+}
+```
+
+```kotlin Kotlin
+// When your Activity or TV app resumes:
+if (client.refreshSession()) {
+    markRecommendationsStale()
+}
+```
+
+```swift Swift
+// When scenePhase becomes .active:
+if try await client.refreshSession() {
+    markRecommendationsStale()
+}
+```
+
+</CodeGroup>

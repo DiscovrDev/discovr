@@ -26,9 +26,11 @@ public struct TitleListItem: Sendable, Codable, ParameterConvertible, Hashable {
     /** The title of the media. */
     public var title: String
     /** Poster image URLs keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`). */
-    public var posterPath: [String: String]
+    public var posterPath: [String: String]?
     /** Backdrop image URLs keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`). */
-    public var backdropPath: [String: String]
+    public var backdropPath: [String: String]?
+    /** Title logo image URLs (English preferred) keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`). `null` when the title has no logo, or the catalogue couldn't be reached. */
+    public var logoPath: [String: String]?
     public var rating: Rating?
     /** Whether this title is on the profile's watchlist. */
     public var watchlist: Bool
@@ -45,13 +47,14 @@ public struct TitleListItem: Sendable, Codable, ParameterConvertible, Hashable {
     /** Present on `watched=true` results when imported from an external source (e.g., `\"trakt\"`). */
     public var imported: String?
 
-    public init(id: String, ref: String? = nil, mediaType: MediaType, title: String, posterPath: [String: String], backdropPath: [String: String], rating: Rating? = nil, watchlist: Bool, updatedAt: Date, completed: Bool? = nil, plays: Int? = nil, season: Int? = nil, episode: Int? = nil, imported: String? = nil) {
+    public init(id: String, ref: String? = nil, mediaType: MediaType, title: String, posterPath: [String: String]?, backdropPath: [String: String]?, logoPath: [String: String]? = nil, rating: Rating? = nil, watchlist: Bool, updatedAt: Date, completed: Bool? = nil, plays: Int? = nil, season: Int? = nil, episode: Int? = nil, imported: String? = nil) {
         self.id = id
         self.ref = ref
         self.mediaType = mediaType
         self.title = title
         self.posterPath = posterPath
         self.backdropPath = backdropPath
+        self.logoPath = logoPath
         self.rating = rating
         self.watchlist = watchlist
         self.updatedAt = updatedAt
@@ -69,6 +72,7 @@ public struct TitleListItem: Sendable, Codable, ParameterConvertible, Hashable {
         case title
         case posterPath = "poster_path"
         case backdropPath = "backdrop_path"
+        case logoPath = "logo_path"
         case rating
         case watchlist
         case updatedAt
@@ -89,6 +93,7 @@ public struct TitleListItem: Sendable, Codable, ParameterConvertible, Hashable {
         try container.encode(title, forKey: .title)
         try container.encode(posterPath, forKey: .posterPath)
         try container.encode(backdropPath, forKey: .backdropPath)
+        try container.encodeIfPresent(logoPath, forKey: .logoPath)
         try container.encodeIfPresent(rating, forKey: .rating)
         try container.encode(watchlist, forKey: .watchlist)
         try container.encode(updatedAt, forKey: .updatedAt)

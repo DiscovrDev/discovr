@@ -18,7 +18,9 @@ package api.discovr.apis
 import api.discovr.models.ApiError
 import api.discovr.models.CreatePagePayload
 import api.discovr.models.CreatePageResponse
+import api.discovr.models.GenrePagesResponse
 import api.discovr.models.Page
+import api.discovr.models.ProviderPagesResponse
 import api.discovr.models.RateLimitedError
 
 import api.discovr.infrastructure.*
@@ -99,6 +101,112 @@ open class PagesApi : ApiClient {
         val localVariableConfig = RequestConfig<kotlin.Any?>(
             RequestMethod.GET,
             "/pages/{pageId}".replace("{" + "pageId" + "}", "$pageId"),
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = true,
+        )
+
+        return request(
+            localVariableConfig,
+            localVariableBody,
+            localVariableAuthNames
+        ).wrap()
+    }
+
+
+
+    /**
+     * enum for parameter mediaType
+     */
+    @Serializable
+    enum class MediaTypeListGenrePages(val value: kotlin.String) {
+        
+        @SerialName(value = "movie")
+        movie("movie"),
+        
+        @SerialName(value = "tv")
+        tv("tv"),
+        
+        @SerialName(value = "all")
+        all("all")
+        
+    }
+
+    /**
+     * List genre pages
+     * Returns the catalog of genre pages for a media type in stable order.  Each tile carries a permanent &#x60;page_id&#x60; you can open with &#x60;GET /pages/{pageId}&#x60; (or pass the tile directly to &#x60;getPage(tile)&#x60; in the SDK) without loading Home first — useful for deep links, widgets, shortcuts, or Apple TV Top Shelf modes.  Because a genre page differs by media type (\&quot;Romance\&quot; under Movies is distinct from \&quot;Romance\&quot; under Series), pass &#x60;mediaType&#x60; to choose the catalog. Items carry no profile-bound &#x60;ref&#x60;.  **Auth tier:** identity — send your refresh token in &#x60;Authorization: Bearer&#x60;. Works before a profile is selected. 
+     * @param mediaType Media type scope for the returned genre pages (&#x60;movie&#x60;, &#x60;tv&#x60;, or &#x60;all&#x60;). Defaults to &#x60;all&#x60;. (optional, default to MediaType.all)
+     * @return GenrePagesResponse
+     */
+    @Suppress("UNCHECKED_CAST")
+    open suspend fun listGenrePages(mediaType: MediaTypeListGenrePages? = MediaTypeListGenrePages.all): HttpResponse<GenrePagesResponse> {
+
+        val localVariableAuthNames = listOf<String>("BearerAuth")
+
+        val localVariableBody = 
+            io.ktor.client.utils.EmptyContent
+
+        val localVariableQuery = mutableMapOf<String, List<String>>()
+        mediaType?.apply { localVariableQuery["mediaType"] = listOf("${ mediaType.value }") }
+        val localVariableHeaders = mutableMapOf<String, String>()
+
+        val localVariableConfig = RequestConfig<kotlin.Any?>(
+            RequestMethod.GET,
+            "/pages/genres",
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = true,
+        )
+
+        return request(
+            localVariableConfig,
+            localVariableBody,
+            localVariableAuthNames
+        ).wrap()
+    }
+
+
+
+    /**
+     * enum for parameter mediaType
+     */
+    @Serializable
+    enum class MediaTypeListProviderPages(val value: kotlin.String) {
+        
+        @SerialName(value = "movie")
+        movie("movie"),
+        
+        @SerialName(value = "tv")
+        tv("tv"),
+        
+        @SerialName(value = "all")
+        all("all")
+        
+    }
+
+    /**
+     * List provider pages
+     * Returns streaming-service pages for the signed-in account&#39;s saved providers, in saved order.  Each tile carries a permanent &#x60;page_id&#x60; you can open with &#x60;GET /pages/{pageId}&#x60; (or pass the tile directly to &#x60;getPage(tile)&#x60; in the SDK) and square logo URLs in &#x60;paths&#x60;. Returns an empty &#x60;items&#x60; array when the account has no saved streaming services.  **Auth tier:** identity — send your refresh token in &#x60;Authorization: Bearer&#x60;. Works before a profile is selected. 
+     * @param mediaType Media type filter applied to each returned provider page (&#x60;movie&#x60;, &#x60;tv&#x60;, or &#x60;all&#x60;). Defaults to &#x60;all&#x60;. (optional, default to MediaType.all)
+     * @param limit Maximum number of provider pages to return (1–50, default 20). (optional, default to 20)
+     * @return ProviderPagesResponse
+     */
+    @Suppress("UNCHECKED_CAST")
+    open suspend fun listProviderPages(mediaType: MediaTypeListProviderPages? = MediaTypeListProviderPages.all, limit: kotlin.Int? = 20): HttpResponse<ProviderPagesResponse> {
+
+        val localVariableAuthNames = listOf<String>("BearerAuth")
+
+        val localVariableBody = 
+            io.ktor.client.utils.EmptyContent
+
+        val localVariableQuery = mutableMapOf<String, List<String>>()
+        mediaType?.apply { localVariableQuery["mediaType"] = listOf("${ mediaType.value }") }
+        limit?.apply { localVariableQuery["limit"] = listOf("$limit") }
+        val localVariableHeaders = mutableMapOf<String, String>()
+
+        val localVariableConfig = RequestConfig<kotlin.Any?>(
+            RequestMethod.GET,
+            "/pages/providers",
             query = localVariableQuery,
             headers = localVariableHeaders,
             requiresAuthentication = true,

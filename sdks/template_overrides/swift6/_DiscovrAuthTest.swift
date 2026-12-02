@@ -638,4 +638,286 @@ final class DiscovrAuthTest: XCTestCase {
         XCTAssertEqual(redeem["codeVerifier"], "the-verifier")
         await a.keychainSet("\(prefix)device_id", nil)
     }
+
+    // MARK: - clearProfile, refreshSession, and setRememberProfile
+
+    func testClearProfileDropsActiveProfileWithoutSigningOut() async {
+        let prefix = "test_\(UUID().uuidString)_"
+        await seededKeychain(prefix: prefix)
+        let a = await relaunched(prefix: prefix, rememberProfile: true)
+
+        let beforeProfile = await a.getActiveProfileId()
+        XCTAssertEqual(beforeProfile, "profile-1")
+
+        await a.clearProfile()
+
+        let signedIn = await a.isSignedIn
+        let afterProfile = await a.getActiveProfileId()
+        let hasActive = await a.hasActiveProfile
+        let storedRefresh = await a.keychainGet("\(prefix)refresh_token")
+        let storedProfile = await a.keychainGet("\(prefix)active_profile_id")
+        let storedSession = await a.keychainGet("\(prefix)session_token")
+        XCTAssertTrue(signedIn)
+        XCTAssertNil(afterProfile)
+        XCTAssertFalse(hasActive)
+        XCTAssertEqual(storedRefresh, "rt_existing")
+        XCTAssertNil(storedProfile)
+        XCTAssertNil(storedSession)
+        await cleanUp(a, prefix: prefix)
+    }
+
+    func testRefreshSessionReturnsFalseWhenNoProfileOrFresh() async throws {
+        let prefix = "test_\(UUID().uuidString)_"
+        let noProfile = freshAuth(prefix: prefix)
+        await noProfile.acceptRefreshToken("rt_existing")
+        let noProfileResult = try await noProfile.refreshSession()
+        XCTAssertFalse(noProfileResult)
+
+        await seededKeychain(prefix: prefix)
+        let fresh = await relaunched(prefix: prefix, rememberProfile: true)
+        let freshResult = try await fresh.refreshSession()
+        XCTAssertFalse(freshResult)
+        await cleanUp(fresh, prefix: prefix)
+    }
+
+    func testSetRememberProfilePersistsAndClearsProfileImmediately() async {
+        let prefix = "test_\(UUID().uuidString)_"
+        await seededKeychain(prefix: prefix)
+        let a = await relaunched(prefix: prefix, rememberProfile: true)
+        let initialRemember = await a.rememberProfile
+        XCTAssertTrue(initialRemember)
+
+        await a.setRememberProfile(false)
+        let afterDisable = await a.rememberProfile
+        let clearedProfile = await a.keychainGet("\(prefix)active_profile_id")
+        let keptRefresh = await a.keychainGet("\(prefix)refresh_token")
+        XCTAssertFalse(afterDisable)
+        XCTAssertNil(clearedProfile)
+        XCTAssertEqual(keptRefresh, "rt_existing")
+
+        await a.setRememberProfile(true)
+        let afterEnable = await a.rememberProfile
+        let restoredProfile = await a.keychainGet("\(prefix)active_profile_id")
+        let restoredSnapshot = await a.keychainGet("\(prefix)snapshot_id")
+        XCTAssertTrue(afterEnable)
+        XCTAssertEqual(restoredProfile, "profile-1")
+        XCTAssertEqual(restoredSnapshot, "snap1")
+        await cleanUp(a, prefix: prefix)
+    }
+
+    func testClearProfileIsIdempotentAndSignOutClearsPersistedSnapshotId() async {
+        let prefix = "test_\(UUID().uuidString)_"
+        await seededKeychain(prefix: prefix)
+        let a = await relaunched(prefix: prefix, rememberProfile: true)
+
+        await a.clearProfile()
+        let snapAfterClear = await a.keychainGet("\(prefix)snapshot_id")
+        XCTAssertNil(snapAfterClear)
+
+        // Calling clearProfile again is a no-op and preserves signed-in state.
+        await a.clearProfile()
+        let stillSignedIn = await a.isSignedIn
+        XCTAssertTrue(stillSignedIn)
+
+        // Re-seed and sign out with rememberProfile = true: snapshot_id must be cleared.
+        await cleanUp(a, prefix: prefix)
+        await seededKeychain(prefix: prefix)
+        let b = await relaunched(prefix: prefix, rememberProfile: true)
+        await b.signOut()
+        let snapAfterSignOut = await b.keychainGet("\(prefix)snapshot_id")
+        let signedInAfterSignOut = await b.isSignedIn
+        XCTAssertFalse(signedInAfterSignOut)
+        XCTAssertNil(snapAfterSignOut)
+        await cleanUp(b, prefix: prefix)
+    }
+
+    func testRefreshSessionRenewsExpiredTokenAndDetectsSnapshotRotation() async throws {
+        let prefix = "test_\(UUID().uuidString)_"
+        let now = Int(Date().timeIntervalSince1970)
+
+        let session = StubURLProtocol.makeSession { request in
+            let bodyData = request.httpBody ?? Data()
+            let json = (try? JSONSerialization.jsonObject(with: bodyData) as? [String: Any]) ?? [:]
+            let reqSnap = json["snapshotId"] as? String
+            // First renewal keeps snap1; when seeded with snap_rotate, rotate to snap2.
+            let nextSnap = reqSnap == "snap_rotate" ? "snap2" : "snap1"
+            let payload: [String: Any] = [
+                "sessionToken": "st_renewed_\(nextSnap)",
+                "snapshotId": nextSnap,
+                "expiresAt": now + 1800,
+            ]
+            let data = try JSONSerialization.data(withJSONObject: payload)
+            let response = HTTPURLResponse(
+                url: request.url!,
+                statusCode: 200,
+                httpVersion: nil,
+                headerFields: ["Content-Type": "application/json"]
+            )!
+            return (response, data)
+        }
+
+        // Case 1: expired session carrying the same snapshot forward -> returns false.
+        let sameAuth = _DiscovrAuth(
+            clientID: "test-client-id",
+            config: AuthConfig(basePath: "https://stub.discovr.test", storagePrefix: prefix, rememberProfile: true),
+            urlSession: session
+        )
+        await sameAuth.keychainSet("\(prefix)refresh_token", "rt_existing")
+        await sameAuth.keychainSet("\(prefix)active_profile_id", "profile-1")
+        await sameAuth.keychainSet("\(prefix)session_token", "st_expired")
+        await sameAuth.keychainSet("\(prefix)session_expires_at", String(now + 10))
+        await sameAuth.keychainSet("\(prefix)snapshot_id", "snap1")
+        await sameAuth.restore()
+
+        let sameRotated = try await sameAuth.refreshSession()
+        XCTAssertFalse(sameRotated)
+        let hasActiveAfterSame = await sameAuth.hasActiveProfile
+        XCTAssertTrue(hasActiveAfterSame)
+        await cleanUp(sameAuth, prefix: prefix)
+
+        // Case 2: expired session with rotated snapshot -> returns true and yields on snapshotChangeStream.
+        let rotatePrefix = "test_\(UUID().uuidString)_"
+        let rotAuth = _DiscovrAuth(
+            clientID: "test-client-id",
+            config: AuthConfig(basePath: "https://stub.discovr.test", storagePrefix: rotatePrefix, rememberProfile: true),
+            urlSession: session
+        )
+        await rotAuth.keychainSet("\(rotatePrefix)refresh_token", "rt_existing")
+        await rotAuth.keychainSet("\(rotatePrefix)active_profile_id", "profile-1")
+        await rotAuth.keychainSet("\(rotatePrefix)session_token", "st_expired")
+        await rotAuth.keychainSet("\(rotatePrefix)session_expires_at", String(now + 10))
+        await rotAuth.keychainSet("\(rotatePrefix)snapshot_id", "snap_rotate")
+        await rotAuth.restore()
+
+        let stream = await rotAuth.snapshotChangeStream()
+        let listener = Task<Bool, Never> {
+            for await _ in stream { return true }
+            return false
+        }
+        let rotated = try await rotAuth.refreshSession()
+        XCTAssertTrue(rotated)
+        let currentSnap = await rotAuth.currentSnapshotId
+        XCTAssertEqual(currentSnap, "snap2")
+        let didYield = await listener.value
+        XCTAssertTrue(didYield)
+        await cleanUp(rotAuth, prefix: rotatePrefix)
+    }
+
+    func testInFlightRefreshDoesNotResurrectAfterClearProfile() async throws {
+        let prefix = "test_\(UUID().uuidString)_"
+        let now = Int(Date().timeIntervalSince1970)
+        let requestStarted = DispatchSemaphore(value: 0)
+        let releaseResponse = DispatchSemaphore(value: 0)
+
+        let session = StubURLProtocol.makeSession { request in
+            requestStarted.signal()
+            releaseResponse.wait()
+            let payload: [String: Any] = [
+                "sessionToken": "st_stale",
+                "snapshotId": "snap_stale",
+                "expiresAt": now + 1800,
+            ]
+            let data = try JSONSerialization.data(withJSONObject: payload)
+            let response = HTTPURLResponse(
+                url: request.url!,
+                statusCode: 200,
+                httpVersion: nil,
+                headerFields: ["Content-Type": "application/json"]
+            )!
+            return (response, data)
+        }
+
+        let auth = _DiscovrAuth(
+            clientID: "test-client-id",
+            config: AuthConfig(basePath: "https://stub.discovr.test", storagePrefix: prefix, rememberProfile: true),
+            urlSession: session
+        )
+        await auth.keychainSet("\(prefix)refresh_token", "rt_existing")
+        await auth.keychainSet("\(prefix)active_profile_id", "profile-1")
+        await auth.keychainSet("\(prefix)session_token", "st_expired")
+        await auth.keychainSet("\(prefix)session_expires_at", String(now + 10))
+        await auth.keychainSet("\(prefix)snapshot_id", "snap1")
+        await auth.restore()
+
+        let pendingRefresh = Task { try await auth.refreshSession() }
+        // Wait for mint HTTP request to be in flight, then clearProfile().
+        XCTAssertEqual(requestStarted.wait(timeout: .now() + 5), .success)
+        await auth.clearProfile()
+        releaseResponse.signal()
+
+        let rotated = try await pendingRefresh.value
+        XCTAssertFalse(rotated)
+        let profileAfter = await auth.getActiveProfileId()
+        let hasActiveAfter = await auth.hasActiveProfile
+        let snapAfter = await auth.currentSnapshotId
+        XCTAssertNil(profileAfter)
+        XCTAssertFalse(hasActiveAfter)
+        XCTAssertNil(snapAfter)
+        await cleanUp(auth, prefix: prefix)
+    }
+}
+
+private final class StubURLProtocol: URLProtocol, @unchecked Sendable {
+    typealias Handler = @Sendable (URLRequest) throws -> (HTTPURLResponse, Data)
+
+    private final class Registry: @unchecked Sendable {
+        private let lock = NSLock()
+        private var handlers: [String: Handler] = [:]
+        func set(_ token: String, _ handler: @escaping Handler) {
+            lock.lock()
+            handlers[token] = handler
+            lock.unlock()
+        }
+        func get(_ token: String) -> Handler? {
+            lock.lock()
+            defer { lock.unlock() }
+            return handlers[token]
+        }
+    }
+
+    private static let registry = Registry()
+
+    static func makeSession(handler: @escaping Handler) -> URLSession {
+        let token = UUID().uuidString
+        registry.set(token, handler)
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [StubURLProtocol.self]
+        config.httpAdditionalHeaders = ["X-Stub-Token": token]
+        return URLSession(configuration: config)
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        let token = request.value(forHTTPHeaderField: "X-Stub-Token") ?? ""
+        guard let handler = Self.registry.get(token) else {
+            client?.urlProtocol(self, didFailWithError: URLError(.unknown))
+            return
+        }
+        // URLSession converts httpBody to httpBodyStream inside URLProtocol.
+        var req = request
+        if req.httpBody == nil, let stream = req.httpBodyStream {
+            stream.open()
+            var data = Data()
+            var buf = [UInt8](repeating: 0, count: 4096)
+            while stream.hasBytesAvailable {
+                let n = stream.read(&buf, maxLength: buf.count)
+                if n <= 0 { break }
+                data.append(buf, count: n)
+            }
+            stream.close()
+            req.httpBody = data
+        }
+        do {
+            let (response, data) = try handler(req)
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: data)
+            client?.urlProtocolDidFinishLoading(self)
+        } catch {
+            client?.urlProtocol(self, didFailWithError: error)
+        }
+    }
+
+    override func stopLoading() {}
 }

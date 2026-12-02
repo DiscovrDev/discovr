@@ -39,6 +39,7 @@ Details for a single TV episode.
 | --------------- | --------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | episode_tmdb_id | `integer`             | Yes      | Numeric identifier for the episode.                                                                                                 |
 | episode_number  | `integer`             | Yes      | Episode number within the season.                                                                                                   |
+| absolute_number | `integer`             | No       | Continuous episode number across the entire series, or `null` when unavailable.                                                     |
 | name            | `string`              | Yes      | Episode title.                                                                                                                      |
 | overview        | `string`              | No       | Episode synopsis.                                                                                                                   |
 | still_path      | `object`              | No       | Episode still image URLs keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`). |
@@ -95,25 +96,14 @@ A catalogue genre.
 
 <a id="mediaassetsresponse" />
 
-Best-available poster, backdrop, logo, and trailer for a title — one resolved URL per asset type.
+Best-available poster, backdrop and logo for a title (one resolved image per type), and its videos.
 
-| Property | Type     | Required | Description                                                                                                                                                                          |
-| -------- | -------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| poster   | `object` | No       | Best poster image URLs keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`), or null if no poster is available.                 |
-| backdrop | `object` | No       | Best backdrop image URLs keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`), or null if no backdrop is available.             |
-| logo     | `object` | No       | Best title logo (English preferred) URLs keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`), or null if no logo is available. |
-| trailer  | `object` | No       | The best trailer or clip for this title, or `null` when no videos exist for this title.                                                                                              |
-
-## MediaAssetsTrailer
-
-<a id="mediaassetstrailer" />
-
-The best trailer or clip for this title, picked from the available videos — prefers official YouTube trailers, then teasers, then clips, then the first available video.
-
-| Property | Type     | Required | Description                                                                      |
-| -------- | -------- | -------- | -------------------------------------------------------------------------------- |
-| key      | `string` | Yes      | YouTube video identifier — append to `https://www.youtube.com/watch?v=` to play. |
-| url      | `string` | Yes      | Full YouTube watch URL for this trailer.                                         |
+| Property | Type           | Required | Description                                                                                                                                                                               |
+| -------- | -------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| poster   | `object`       | No       | Best poster image URLs keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`), or null if no poster is available.                      |
+| backdrop | `object`       | No       | Best backdrop image URLs keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`), or null if no backdrop is available.                  |
+| logo     | `object`       | No       | Best title logo (English preferred) URLs keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`), or null if no logo is available.      |
+| videos   | `MediaVideo[]` | No       | The title's videos, in the catalogue's order (at most 20). Empty when it has none. The order isn't a ranking: pick the one you want by `type`, `official`, `iso_639_1` or `published_at`. |
 
 ## MediaCredits
 
@@ -281,3 +271,42 @@ A title that's similar to the requested media.
 | popularity     | `number`            | No       | Popularity score                                                                                                                                                                                                                                                                                                                                                                 |
 | vote_average   | `number`            | No       | Average vote rating                                                                                                                                                                                                                                                                                                                                                              |
 | vote_count     | `integer`           | No       | Number of votes                                                                                                                                                                                                                                                                                                                                                                  |
+
+## SkipSegment
+
+<a id="skipsegment" />
+
+A single timestamped skip marker for a playback session.
+
+| Property | Type                                                                   | Required | Description                                                                                                                    |
+| -------- | ---------------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| type     | `"intro"` \| `"recap"` \| `"outro"` \| `"preview"` \| `"post_credits"` | Yes      |                                                                                                                                |
+| start_ms | `integer`                                                              | Yes      | Start timestamp of the segment in milliseconds from the beginning of the media.                                                |
+| end_ms   | `integer`                                                              | Yes      | End timestamp of the segment in milliseconds, or `null` when the segment runs to the end of the file (common for end credits). |
+
+## SkipSegmentType
+
+<a id="skipsegmenttype" />
+
+The kind of skippable playback section:
+
+- `intro` — opening title sequence or theme song
+- `recap` — "previously on..." summary before the episode starts
+- `outro` — end credits sequence
+- `preview` — "next time on..." teaser
+- `post_credits` — mid- or post-credits scene
+
+Allowed values: `"intro"`, `"recap"`, `"outro"`, `"preview"`, `"post_credits"`
+
+## SkipSegmentsResponse
+
+<a id="skipsegmentsresponse" />
+
+Skip markers available for a TV episode or movie, ordered chronologically by `start_ms`.
+
+| Property | Type            | Required | Description                                                                               |
+| -------- | --------------- | -------- | ----------------------------------------------------------------------------------------- |
+| media_id | `string`        | Yes      | Canonical identifier of the title (`TV_&lt;id&gt;` or `MV_&lt;id&gt;`).                   |
+| season   | `integer`       | Yes      | Season number for TV episodes, or `null` for movies.                                      |
+| episode  | `integer`       | Yes      | Episode number for TV episodes, or `null` for movies.                                     |
+| segments | `SkipSegment[]` | Yes      | Chronologically ordered skip markers for this title. Empty when no markers are available. |

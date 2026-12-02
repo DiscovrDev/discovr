@@ -80,7 +80,12 @@ export function generateSwift(ops: ParsedOperation[]): string {
 				lines.push(`            operationId: ${JSON.stringify(op.operationId)},`);
 				lines.push(`            keyParams: ${buildSwiftCacheKeyMap(op)},`);
 				lines.push(`            ttlSeconds: ${ttl},`);
-				lines.push(`            bypass: bypassCache`);
+				if (tier === "session") {
+					lines.push(`            bypass: bypassCache,`);
+					lines.push(`            sessionScoped: true`);
+				} else {
+					lines.push(`            bypass: bypassCache`);
+				}
 				lines.push(`        ) {`);
 				lines.push(`            ${call}`);
 				lines.push(`        }`);

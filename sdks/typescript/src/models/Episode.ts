@@ -47,6 +47,12 @@ export interface Episode {
      */
     episodeNumber: number;
     /**
+     * Continuous episode number across the entire series, or `null` when unavailable.
+     * @type {number}
+     * @memberof Episode
+     */
+    absoluteNumber?: number | null;
+    /**
      * Episode title.
      * @type {string}
      * @memberof Episode
@@ -63,7 +69,7 @@ export interface Episode {
      * @type {{ [key: string]: string; }}
      * @memberof Episode
      */
-    stillPath?: { [key: string]: string; };
+    stillPath?: { [key: string]: string; } | null;
     /**
      * Original air date of the episode, as `YYYY-MM-DD`, or `null` when unknown.
      * @type {Date}
@@ -144,6 +150,7 @@ export function EpisodeFromJSONTyped(json: any, ignoreDiscriminator: boolean): E
         
         'episodeTmdbId': json['episode_tmdb_id'],
         'episodeNumber': json['episode_number'],
+        'absoluteNumber': json['absolute_number'] == null ? undefined : json['absolute_number'],
         'name': json['name'],
         'overview': json['overview'] == null ? undefined : json['overview'],
         'stillPath': json['still_path'] == null ? undefined : json['still_path'],
@@ -172,6 +179,7 @@ export function EpisodeToJSONTyped(value?: Episode | null, ignoreDiscriminator: 
         
         'episode_tmdb_id': value['episodeTmdbId'],
         'episode_number': value['episodeNumber'],
+        'absolute_number': value['absoluteNumber'],
         'name': value['name'],
         'overview': value['overview'],
         'still_path': value['stillPath'],

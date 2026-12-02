@@ -19,6 +19,7 @@ module.exports = {
 		// `_RequestLoopGuard`) do run here.
 		"<rootDir>/sdks/template_overrides/typescript-fetch/_tests/_DiscovrAuth.test.ts",
 		"<rootDir>/sdks/template_overrides/typescript-fetch/_tests/refOrId.test.ts",
+		"<rootDir>/sdks/template_overrides/typescript-fetch/_tests/ContractDecode.test.ts",
 	],
 	transform: {
 		"^.+\\.ts$": [
@@ -27,6 +28,7 @@ module.exports = {
 				tsconfig: {
 					module: "commonjs",
 					target: "es2017",
+					strictNullChecks: true,
 					esModuleInterop: true,
 					allowSyntheticDefaultImports: true,
 					skipLibCheck: true,

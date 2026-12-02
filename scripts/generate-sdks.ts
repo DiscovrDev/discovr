@@ -11,6 +11,12 @@ import { fileURLToPath } from "node:url";
 import yaml from "js-yaml";
 
 import { DISALLOWED_SCHEMA_NAME } from "./facade/config";
+import {
+	findNonOptionalNullables,
+	findRequiredNullables,
+	markTypeArrayNullables,
+	type RequiredNullable,
+} from "./sdk-nullability";
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_ROOT = path.resolve(scriptDir, "..");
@@ -103,7 +109,7 @@ function writeRootSwiftPackage(swiftDir: string): void {
  * generator name or models output path changes so the check cannot silently
  * become a no-op.
  */
-function assertCleanGeneratedModels(generatorName: string, outputDir: string): void {
+function generatedModelsDir(generatorName: string, outputDir: string): string {
 	const modelsDir =
 		generatorName === "typescript-fetch"
 			? path.join(outputDir, "src", "models")
@@ -114,7 +120,7 @@ function assertCleanGeneratedModels(generatorName: string, outputDir: string): v
 					: null;
 	if (!modelsDir) {
 		throw new Error(
-			`Unknown generator "${generatorName}" in assertCleanGeneratedModels; register its models directory so model-name checks cannot be silently skipped.`,
+			`Unknown generator "${generatorName}"; register its models directory so generated-model checks cannot be silently skipped.`,
 		);
 	}
 	if (!fs.existsSync(modelsDir)) {
@@ -122,6 +128,11 @@ function assertCleanGeneratedModels(generatorName: string, outputDir: string): v
 			`Expected generated models directory not found for ${generatorName}: ${modelsDir}`,
 		);
 	}
+	return modelsDir;
+}
+
+function assertCleanGeneratedModels(generatorName: string, outputDir: string): void {
+	const modelsDir = generatedModelsDir(generatorName, outputDir);
 
 	const badModels = fs
 		.readdirSync(modelsDir)
@@ -133,6 +144,31 @@ function assertCleanGeneratedModels(generatorName: string, outputDir: string): v
 		throw new Error(
 			`Disallowed generated model name(s) in ${generatorName}: ${badModels.join(", ")}. ` +
 				`Give every schema a real name and register it in public/open_api/public.yaml.`,
+		);
+	}
+}
+
+/**
+ * Fails generation if any `required` property the spec lets be `null` came out
+ * non-optional in this SDK, which would make one `null` fail to decode the
+ * whole response. See `sdk-nullability.ts`.
+ */
+function assertNullablesAreOptional(
+	generatorName: string,
+	outputDir: string,
+	requiredNullables: readonly RequiredNullable[],
+): void {
+	const violations = findNonOptionalNullables(
+		generatorName,
+		generatedModelsDir(generatorName, outputDir),
+		requiredNullables,
+	);
+	if (violations.length > 0) {
+		throw new Error(
+			`${generatorName} emitted non-optional types for required properties the spec lets be null: ` +
+				violations.map((v) => `${v.schema}.${v.property} (${v.emitted})`).join(", ") +
+				`. A single null in a response would fail to decode it. Use a \`type\` array ` +
+				`(\`type: [object, "null"]\`) on the property itself, or drop it from \`required\`.`,
 		);
 	}
 }
@@ -178,9 +214,11 @@ try {
 	const config = yaml.load(fileContents) as Record<string, LangConfig>;
 
 	// One version for the API and all three SDKs: the bundled spec's info.version.
-	const spec = yaml.load(fs.readFileSync(path.join(PUBLIC_ROOT, SPEC_FILE_REL), "utf8")) as {
+	const specSource = fs.readFileSync(path.join(PUBLIC_ROOT, SPEC_FILE_REL), "utf8");
+	const spec = yaml.load(specSource) as {
 		info?: { version?: string };
 	};
+	const requiredNullables = findRequiredNullables(spec);
 	const specVersion = spec.info?.version;
 	if (!specVersion) {
 		throw new Error(
@@ -264,15 +302,16 @@ try {
 		};
 		fs.writeFileSync(tempConfigPath, JSON.stringify(additionalProperties));
 
-		let inputSpecRel = SPEC_FILE_REL;
-		let tempSpecPath: string | null = null;
+		// Every generator reads a temporary copy of the bundled spec, adjusted for
+		// what that generator gets wrong; the published spec is never touched.
+		const generatorSpec = yaml.load(specSource);
+		markTypeArrayNullables(generatorSpec);
 		if (langConfig.generatorName === "kotlin") {
-			const kotlinSpec = yaml.load(fs.readFileSync(path.join(PUBLIC_ROOT, SPEC_FILE_REL), "utf8"));
-			addKotlinKebabEnumVarnames(kotlinSpec);
-			inputSpecRel = path.join(".tmp", `temp-spec-${lang}.yaml`);
-			tempSpecPath = path.join(PUBLIC_ROOT, inputSpecRel);
-			fs.writeFileSync(tempSpecPath, yaml.dump(kotlinSpec, { lineWidth: -1 }));
+			addKotlinKebabEnumVarnames(generatorSpec);
 		}
+		const inputSpecRel = path.join(".tmp", `temp-spec-${lang}.yaml`);
+		const tempSpecPath = path.join(PUBLIC_ROOT, inputSpecRel);
+		fs.writeFileSync(tempSpecPath, yaml.dump(generatorSpec, { lineWidth: -1 }));
 
 		try {
 			const args = [
@@ -334,6 +373,7 @@ try {
 				fs.copyFileSync(path.join(PUBLIC_ROOT, "LICENSE"), path.join(outputDir, "LICENSE"));
 			}
 			assertCleanGeneratedModels(langConfig.generatorName, outputDir);
+			assertNullablesAreOptional(langConfig.generatorName, outputDir, requiredNullables);
 			console.log(`✅ ${lang} SDK generated successfully (version ${specVersion}).`);
 		} catch (error: unknown) {
 			const message = error instanceof Error ? error.message : String(error);
@@ -343,7 +383,7 @@ try {
 			if (fs.existsSync(tempConfigPath)) {
 				fs.unlinkSync(tempConfigPath);
 			}
-			if (tempSpecPath && fs.existsSync(tempSpecPath)) {
+			if (fs.existsSync(tempSpecPath)) {
 				fs.unlinkSync(tempSpecPath);
 			}
 		}

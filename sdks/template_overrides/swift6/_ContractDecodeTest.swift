@@ -4,7 +4,9 @@ import XCTest
 /// Verifies the Swift SDK decodes the API's contract shapes cleanly —
 /// specifically nullable dates (A2 / D11: an unreleased title has `null`
 /// instead of `""`), renamed types (`TitleState`, `TitlePlayback`, `Genre`, `EpisodeRef`),
-/// and typed episode credits (`EpisodeCrewMember`, `EpisodeGuestStar`).
+/// typed episode credits (`EpisodeCrewMember`, `EpisodeGuestStar`), and list
+/// items whose artwork is `null` (the API sends `null` when it can't fetch the
+/// title's record; one non-optional field used to fail the whole list).
 final class ContractDecodeTest: XCTestCase {
     private let helper = CodableHelper()
 
@@ -189,6 +191,7 @@ final class ContractDecodeTest: XCTestCase {
           "episodes": { "1": [1, 2] },
           "plays": 2,
           "playback": {
+            "status": "in_progress",
             "updatedAt": "2026-01-02T00:00:00.000Z",
             "progress": 42.5,
             "season": 1,
@@ -200,11 +203,133 @@ final class ContractDecodeTest: XCTestCase {
         let state = try decode(TitleState.self, json: json)
         XCTAssertEqual(state.rating, .liked)
         let progress: TitlePlayback? = state.playback
+        XCTAssertEqual(progress?.status, .inProgress)
         XCTAssertEqual(progress?.progress, 42.5)
         XCTAssertEqual(progress?.season, 1)
 
         let ref = EpisodeRef(season: 2, episode: 5)
         XCTAssertEqual(ref.season, 2)
         XCTAssertEqual(ref.episode, 5)
+    }
+
+    func testTitleListResponseDecodesNullArtwork() throws {
+        let json = """
+        {
+          "items": [
+            {
+              "id": "MV_550",
+              "ref": "MV_550@Pc1tD7vKj3NxU6eO",
+              "mediaType": "movie",
+              "title": "Fight Club",
+              "poster_path": null,
+              "backdrop_path": null,
+              "rating": null,
+              "watchlist": true,
+              "updatedAt": "2026-01-15T20:00:00.000Z"
+            },
+            {
+              "id": "TV_1396",
+              "mediaType": "tv",
+              "title": "Breaking Bad",
+              "poster_path": { "w185": "https://cdn.example.com/w185/bb.jpg" },
+              "backdrop_path": null,
+              "watchlist": false,
+              "updatedAt": "2026-01-14T20:00:00.000Z"
+            }
+          ],
+          "hasMore": false
+        }
+        """
+
+        let response = try decode(TitleListResponse.self, json: json)
+        XCTAssertEqual(response.items.count, 2)
+        XCTAssertNil(response.items[0].posterPath)
+        XCTAssertNil(response.items[0].backdropPath)
+        XCTAssertEqual(response.items[1].posterPath?["w185"], "https://cdn.example.com/w185/bb.jpg")
+        XCTAssertNil(response.items[1].backdropPath)
+    }
+
+    func testPlaybackListResponseDecodesNullArtwork() throws {
+        let json = """
+        {
+          "items": [
+            {
+              "id": "MV_550",
+              "mediaType": "movie",
+              "status": "in_progress",
+              "title": "Fight Club",
+              "poster_path": null,
+              "backdrop_path": null,
+              "progress": 42.5,
+              "createdAt": "2026-01-15T20:00:00.000Z"
+            },
+            {
+              "id": "TV_1396",
+              "mediaType": "tv",
+              "status": "up_next",
+              "title": "Breaking Bad",
+              "poster_path": null,
+              "backdrop_path": null,
+              "progress": 0,
+              "season": 2,
+              "episode": 1,
+              "createdAt": "2026-01-15T20:00:00.000Z",
+              "reason": "next_season"
+            }
+          ],
+          "hasMore": false
+        }
+        """
+
+        let response = try decode(PlaybackListResponse.self, json: json)
+        XCTAssertEqual(response.items.count, 2)
+        XCTAssertEqual(response.items[0].status, .inProgress)
+        XCTAssertNil(response.items[0].posterPath)
+        XCTAssertNil(response.items[0].backdropPath)
+        XCTAssertEqual(response.items[1].status, .upNext)
+        XCTAssertNil(response.items[1].posterPath)
+        XCTAssertNil(response.items[1].backdropPath)
+        XCTAssertEqual(response.items[1].season, 2)
+        XCTAssertEqual(response.items[1].reason, "next_season")
+    }
+
+    func testSkipSegmentsResponseDecodesNullEndMsAndMovieNullSeasonEpisode() throws {
+        let tvJson = """
+        {
+          "media_id": "TV_1396",
+          "season": 1,
+          "episode": 2,
+          "segments": [
+            { "type": "intro", "start_ms": 82000, "end_ms": 145000 },
+            { "type": "outro", "start_ms": 2740000, "end_ms": null }
+          ]
+        }
+        """
+        let tv = try decode(SkipSegmentsResponse.self, json: tvJson)
+        XCTAssertEqual(tv.mediaId, "TV_1396")
+        XCTAssertEqual(tv.season, 1)
+        XCTAssertEqual(tv.episode, 2)
+        XCTAssertEqual(tv.segments.count, 2)
+        XCTAssertEqual(tv.segments[0].type, .intro)
+        XCTAssertEqual(tv.segments[0].endMs, 145000)
+        XCTAssertEqual(tv.segments[1].type, .outro)
+        XCTAssertNil(tv.segments[1].endMs)
+
+        let movieJson = """
+        {
+          "media_id": "MV_533535",
+          "season": null,
+          "episode": null,
+          "segments": [
+            { "type": "post_credits", "start_ms": 7200000, "end_ms": null }
+          ]
+        }
+        """
+        let movie = try decode(SkipSegmentsResponse.self, json: movieJson)
+        XCTAssertEqual(movie.mediaId, "MV_533535")
+        XCTAssertNil(movie.season)
+        XCTAssertNil(movie.episode)
+        XCTAssertEqual(movie.segments[0].type, .postCredits)
+        XCTAssertNil(movie.segments[0].endMs)
     }
 }

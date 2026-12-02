@@ -1,0 +1,217 @@
+---
+title: "Skip segments"
+description: "Fetch intro, recap, outro, preview, and post-credits timestamps with getMediaSegments() so your player can offer Skip controls and Next Episode prompts."
+---
+
+Once a viewer presses Play from [Media details](/guides/media) or Continue Watching, call **[`getMediaSegments()`](/sdk-reference/media/get-media-segments)** to get timestamped markers for the opening sequence, recaps, credits, previews, and post-credits scenes.
+
+<Note>
+	This call needs an active profile (it answers `401` without one), so
+	**[`selectProfile()`](/sdk-reference/authentication/select-profile)** has to have run first — see
+	[Profiles](/guides/profiles). Examples use **TypeScript / Kotlin / Swift** tabs.
+</Note>
+
+## Segment types
+
+Each entry in `segments` carries a `type`, `start_ms` (`startMs` in the SDKs), and a nullable `end_ms` (`endMs`), ordered chronologically by start time:
+
+| Type           | What it marks                   | Typical player action                                          |
+| -------------- | ------------------------------- | -------------------------------------------------------------- |
+| `recap`        | "Previously on..." summary      | Show **Skip Recap** and seek to `endMs`                        |
+| `intro`        | Opening title sequence or theme | Show **Skip Intro** and seek to `endMs`                        |
+| `preview`      | "Next time on..." teaser        | Show **Skip Preview** and seek to `endMs`                      |
+| `outro`        | End credits                     | Show **Next Episode** (TV) or **Skip Credits** / seek to end   |
+| `post_credits` | Mid- or post-credits scene      | Let viewers jump to `startMs` or keep watching through `outro` |
+
+When `endMs` is `null`, the segment runs to the end of the file (common for end credits). Show your **Next Episode** prompt or let the viewer exit playback rather than seeking to a fixed timestamp.
+
+## Fetching skip segments
+
+- **Fetch when playback starts**, not while scrolling a season list or opening a detail sheet — most viewers browse many more episodes than they play.
+- **TV shows require `season` and `episode`** (`season` starts at `0` for specials, `episode` starts at `1`). If you pass a `PlaybackItem` from Continue Watching to `client.getMediaSegments(item)`, the SDK fills in `season` and `episode` automatically when you omit them.
+- **Movies omit `season` and `episode`** — passing them for a `MV_` id returns `400`.
+- **Pass `durationMs` when your player knows the file duration** — this improves timestamp alignment across different cuts or releases.
+- **Treat an empty `segments` array as normal.** Coverage varies by title; when `segments` is empty, simply keep skip buttons hidden.
+
+{/* sample: media-segments-fetch */}
+
+<CodeGroup>
+
+```typescript TypeScript
+import { DiscovrClient } from "discovr";
+import type { SkipSegment } from "discovr";
+
+const client = new DiscovrClient("your-client-id");
+
+async function loadEpisodeSegments(
+	tvId: string,
+	season: number,
+	episode: number,
+	durationMs?: number,
+): Promise<SkipSegment[]> {
+	const res = await client.getMediaSegments(tvId, { season, episode, durationMs });
+	return res.segments;
+}
+
+async function loadMovieSegments(movieId: string, durationMs?: number): Promise<SkipSegment[]> {
+	const res = await client.getMediaSegments(movieId, { durationMs });
+	return res.segments;
+}
+```
+
+```kotlin Kotlin
+import api.discovr.DiscovrClient
+import api.discovr.models.SkipSegment
+
+suspend fun loadEpisodeSegments(
+    client: DiscovrClient,
+    tvId: String,
+    season: Int,
+    episode: Int,
+    durationMs: Int? = null,
+): List<SkipSegment> =
+    client.getMediaSegments(
+        mediaId = tvId,
+        season = season,
+        episode = episode,
+        durationMs = durationMs,
+    ).segments
+
+suspend fun loadMovieSegments(
+    client: DiscovrClient,
+    movieId: String,
+    durationMs: Int? = null,
+): List<SkipSegment> =
+    client.getMediaSegments(mediaId = movieId, durationMs = durationMs).segments
+```
+
+```swift Swift
+import Discovr
+
+func loadEpisodeSegments(
+    client: DiscovrClient,
+    tvId: String,
+    season: Int,
+    episode: Int,
+    durationMs: Int? = nil
+) async throws -> [SkipSegment] {
+    let response = try await client.getMediaSegments(
+        mediaId: tvId,
+        season: season,
+        episode: episode,
+        durationMs: durationMs
+    )
+    return response.segments
+}
+
+func loadMovieSegments(
+    client: DiscovrClient,
+    movieId: String,
+    durationMs: Int? = nil
+) async throws -> [SkipSegment] {
+    let response = try await client.getMediaSegments(
+        mediaId: movieId,
+        durationMs: durationMs
+    )
+    return response.segments
+}
+```
+
+</CodeGroup>
+
+## Driving skip controls in your player
+
+As playback advances, match the player's current position (`positionMs`) against the returned `segments` array to decide which prompt to display. When the viewer clicks Skip, seek to `endMs` — or trigger your Next Episode handoff when `endMs` is `null`.
+
+{/* sample: media-segments-player-skip */}
+
+<CodeGroup>
+
+```typescript TypeScript
+import type { SkipSegment } from "discovr";
+
+function findActiveSkipSegment(segments: SkipSegment[], positionMs: number): SkipSegment | null {
+	return (
+		segments.find(
+			(seg) => positionMs >= seg.startMs && (seg.endMs === null || positionMs < seg.endMs),
+		) ?? null
+	);
+}
+
+function handleSkipAction(
+	segment: SkipSegment,
+	player: { seekToMs: (ms: number) => void; playNextEpisode: () => void },
+) {
+	if (segment.endMs !== null) {
+		player.seekToMs(segment.endMs);
+	} else {
+		// Open-ended credits: advance to the next episode or close playback.
+		player.playNextEpisode();
+	}
+}
+```
+
+```kotlin Kotlin
+import api.discovr.models.SkipSegment
+
+fun findActiveSkipSegment(segments: List<SkipSegment>, positionMs: Int): SkipSegment? =
+    segments.firstOrNull { seg ->
+        val endMs = seg.endMs
+        positionMs >= seg.startMs && (endMs == null || positionMs < endMs)
+    }
+
+fun handleSkipAction(
+    segment: SkipSegment,
+    seekToMs: (Int) -> Unit,
+    playNextEpisode: () -> Unit,
+) {
+    val endMs = segment.endMs
+    if (endMs != null) {
+        seekToMs(endMs)
+    } else {
+        // Open-ended credits: advance to the next episode or close playback.
+        playNextEpisode()
+    }
+}
+```
+
+```swift Swift
+import Discovr
+
+func findActiveSkipSegment(in segments: [SkipSegment], at positionMs: Int) -> SkipSegment? {
+    segments.first { seg in
+        positionMs >= seg.startMs && (seg.endMs == nil || positionMs < seg.endMs!)
+    }
+}
+
+func handleSkipAction(
+    _ segment: SkipSegment,
+    seekToMs: (Int) -> Void,
+    playNextEpisode: () -> Void
+) {
+    if let endMs = segment.endMs {
+        seekToMs(endMs)
+    } else {
+        // Open-ended credits: advance to the next episode or close playback.
+        playNextEpisode()
+    }
+}
+```
+
+</CodeGroup>
+
+<Tip>
+	Timestamps can differ by a few seconds across editions or streaming cuts. Pair your Skip button
+	with a dismiss option (or let viewers scrub freely) rather than force-skipping without consent.
+</Tip>
+
+## Related reading
+
+- [Media details](/guides/media) — loading title metadata, artwork, and episode lists before playback
+- [Tracking Playback with Scrobbling](/guides/profile-context/scrobbling) — reporting watch progress and autoplay episode handoffs
+- SDK: [`getMediaSegments()`](/sdk-reference/media/get-media-segments) · [Media types](/sdk-reference/types/media)
+- HTTP: **[Get skip segments](/api-reference/discovr/get-media-segments)**
+
+---
+
+**Next:** [Search — let users find titles by name or cast](/guides/media/search)

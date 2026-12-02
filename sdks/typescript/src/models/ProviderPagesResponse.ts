@@ -13,63 +13,62 @@
  */
 
 import { mapValues } from '../runtime';
+import type { ProviderItem } from './ProviderItem';
+import {
+    ProviderItemFromJSON,
+    ProviderItemFromJSONTyped,
+    ProviderItemToJSON,
+    ProviderItemToJSONTyped,
+} from './ProviderItem';
+
 /**
- * The best trailer or clip for a title.
+ * Ordered list of streaming-service pages for the account's saved providers.
  * @export
- * @interface MediaItemTrailer
+ * @interface ProviderPagesResponse
  */
-export interface MediaItemTrailer {
+export interface ProviderPagesResponse {
     /**
-     * YouTube video identifier.
-     * @type {string}
-     * @memberof MediaItemTrailer
+     * Provider tiles in the account's saved order, each carrying a permanent `page_id`.
+     * @type {Array<ProviderItem>}
+     * @memberof ProviderPagesResponse
      */
-    key: string;
-    /**
-     * Full YouTube watch URL.
-     * @type {string}
-     * @memberof MediaItemTrailer
-     */
-    url: string;
+    items: Array<ProviderItem>;
 }
 
 /**
- * Check if a given object implements the MediaItemTrailer interface.
+ * Check if a given object implements the ProviderPagesResponse interface.
  */
-export function instanceOfMediaItemTrailer(value: object): value is MediaItemTrailer {
-    if (!('key' in value) || value['key'] === undefined) return false;
-    if (!('url' in value) || value['url'] === undefined) return false;
+export function instanceOfProviderPagesResponse(value: object): value is ProviderPagesResponse {
+    if (!('items' in value) || value['items'] === undefined) return false;
     return true;
 }
 
-export function MediaItemTrailerFromJSON(json: any): MediaItemTrailer {
-    return MediaItemTrailerFromJSONTyped(json, false);
+export function ProviderPagesResponseFromJSON(json: any): ProviderPagesResponse {
+    return ProviderPagesResponseFromJSONTyped(json, false);
 }
 
-export function MediaItemTrailerFromJSONTyped(json: any, ignoreDiscriminator: boolean): MediaItemTrailer {
+export function ProviderPagesResponseFromJSONTyped(json: any, ignoreDiscriminator: boolean): ProviderPagesResponse {
     if (json == null) {
         return json;
     }
     return {
         
-        'key': json['key'],
-        'url': json['url'],
+        'items': ((json['items'] as Array<any>).map(ProviderItemFromJSON)),
     };
 }
 
-export function MediaItemTrailerToJSON(json: any): MediaItemTrailer {
-    return MediaItemTrailerToJSONTyped(json, false);
+export function ProviderPagesResponseToJSON(json: any): ProviderPagesResponse {
+    return ProviderPagesResponseToJSONTyped(json, false);
 }
 
-export function MediaItemTrailerToJSONTyped(value?: MediaItemTrailer | null, ignoreDiscriminator: boolean = false): any {
+export function ProviderPagesResponseToJSONTyped(value?: ProviderPagesResponse | null, ignoreDiscriminator: boolean = false): any {
     if (value == null) {
         return value;
     }
 
     return {
         
-        'key': value['key'],
-        'url': value['url'],
+        'items': ((value['items'] as Array<any>).map(ProviderItemToJSON)),
     };
 }
 

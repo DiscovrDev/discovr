@@ -21,6 +21,7 @@ import type {
   RateLimitedError,
   SeasonDetailsResponse,
   SimilarResponse,
+  SkipSegmentsResponse,
 } from '../models/index';
 import {
     ApiErrorFromJSON,
@@ -35,6 +36,8 @@ import {
     SeasonDetailsResponseToJSON,
     SimilarResponseFromJSON,
     SimilarResponseToJSON,
+    SkipSegmentsResponseFromJSON,
+    SkipSegmentsResponseToJSON,
 } from '../models/index';
 
 interface GetMediaRequest {
@@ -43,6 +46,13 @@ interface GetMediaRequest {
 
 interface GetMediaAssetsRequest {
     mediaId: string;
+}
+
+interface GetMediaSegmentsRequest {
+    mediaId: string;
+    season?: number;
+    episode?: number;
+    durationMs?: number;
 }
 
 interface GetSeasonDetailsRequest {
@@ -110,7 +120,7 @@ export class MediaApi extends runtime.BaseAPI {
     }
 
     /**
-     * Returns the best-available poster, backdrop, logo, and trailer for a title — one resolved URL per asset type. Uses English/language-neutral preference for images, and picks the best official trailer when one is available.  Row items already carry `logo_path` and `trailer` when they are served, so you only need this for a title you reached some other way, such as search.  **Auth tier:** session — send your session token in `Authorization: Bearer`. The response is generic catalog metadata, but the call needs a profile: the title you open is attributed to it. 
+     * Returns the best-available poster, backdrop and logo for a title (one resolved image per type, preferring English or language-neutral images), and its videos.  Row and hero items already carry `logo_path` and `videos` when they are served, so you only need this for a title you reached some other way, such as search.  **Auth tier:** session — send your session token in `Authorization: Bearer`. The response is generic catalog metadata, but the call needs a profile: the title you open is attributed to it. 
      * Get media assets
      */
     async getMediaAssetsRaw(requestParameters: GetMediaAssetsRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<MediaAssetsResponse>> {
@@ -148,11 +158,70 @@ export class MediaApi extends runtime.BaseAPI {
     }
 
     /**
-     * Returns the best-available poster, backdrop, logo, and trailer for a title — one resolved URL per asset type. Uses English/language-neutral preference for images, and picks the best official trailer when one is available.  Row items already carry `logo_path` and `trailer` when they are served, so you only need this for a title you reached some other way, such as search.  **Auth tier:** session — send your session token in `Authorization: Bearer`. The response is generic catalog metadata, but the call needs a profile: the title you open is attributed to it. 
+     * Returns the best-available poster, backdrop and logo for a title (one resolved image per type, preferring English or language-neutral images), and its videos.  Row and hero items already carry `logo_path` and `videos` when they are served, so you only need this for a title you reached some other way, such as search.  **Auth tier:** session — send your session token in `Authorization: Bearer`. The response is generic catalog metadata, but the call needs a profile: the title you open is attributed to it. 
      * Get media assets
      */
     async getMediaAssets(mediaId: string, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<MediaAssetsResponse> {
         const response = await this.getMediaAssetsRaw({ mediaId: mediaId }, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Returns timestamped skip markers (intro, recap, outro/credits, preview, and post-credits) for a TV episode or movie so your player can offer Skip buttons or trigger Next Episode prompts.  For TV shows (`TV_<id>`), both `season` and `episode` are required. For movies (`MV_<id>`), omit both.  An empty `segments` array is a normal response when no markers are available for a title — hide skip controls rather than treating it as an error. Passing `durationMs` when your player knows the media duration improves timestamp accuracy across different cuts or releases.  **Auth tier:** session — send your session token in `Authorization: Bearer`. 
+     * Get skip segments
+     */
+    async getMediaSegmentsRaw(requestParameters: GetMediaSegmentsRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<SkipSegmentsResponse>> {
+        if (requestParameters['mediaId'] == null) {
+            throw new runtime.RequiredError(
+                'mediaId',
+                'Required parameter "mediaId" was null or undefined when calling getMediaSegments().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        if (requestParameters['season'] != null) {
+            queryParameters['season'] = requestParameters['season'];
+        }
+
+        if (requestParameters['episode'] != null) {
+            queryParameters['episode'] = requestParameters['episode'];
+        }
+
+        if (requestParameters['durationMs'] != null) {
+            queryParameters['durationMs'] = requestParameters['durationMs'];
+        }
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        if (this.configuration && this.configuration.accessToken) {
+            const token = this.configuration.accessToken;
+            const tokenString = await token("BearerAuth", []);
+
+            if (tokenString) {
+                headerParameters["Authorization"] = `Bearer ${tokenString}`;
+            }
+        }
+
+        let urlPath = `/media/{mediaId}/segments`;
+        urlPath = urlPath.replace(`{${"mediaId"}}`, encodeURIComponent(String(requestParameters['mediaId'])));
+
+        const response = await this.request({
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        }, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => SkipSegmentsResponseFromJSON(jsonValue));
+    }
+
+    /**
+     * Returns timestamped skip markers (intro, recap, outro/credits, preview, and post-credits) for a TV episode or movie so your player can offer Skip buttons or trigger Next Episode prompts.  For TV shows (`TV_<id>`), both `season` and `episode` are required. For movies (`MV_<id>`), omit both.  An empty `segments` array is a normal response when no markers are available for a title — hide skip controls rather than treating it as an error. Passing `durationMs` when your player knows the media duration improves timestamp accuracy across different cuts or releases.  **Auth tier:** session — send your session token in `Authorization: Bearer`. 
+     * Get skip segments
+     */
+    async getMediaSegments(mediaId: string, season?: number, episode?: number, durationMs?: number, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<SkipSegmentsResponse> {
+        const response = await this.getMediaSegmentsRaw({ mediaId: mediaId, season: season, episode: episode, durationMs: durationMs }, initOverrides);
         return await response.value();
     }
 

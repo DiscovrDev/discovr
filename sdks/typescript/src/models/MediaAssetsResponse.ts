@@ -13,16 +13,16 @@
  */
 
 import { mapValues } from '../runtime';
-import type { MediaAssetsTrailer } from './MediaAssetsTrailer';
+import type { MediaVideo } from './MediaVideo';
 import {
-    MediaAssetsTrailerFromJSON,
-    MediaAssetsTrailerFromJSONTyped,
-    MediaAssetsTrailerToJSON,
-    MediaAssetsTrailerToJSONTyped,
-} from './MediaAssetsTrailer';
+    MediaVideoFromJSON,
+    MediaVideoFromJSONTyped,
+    MediaVideoToJSON,
+    MediaVideoToJSONTyped,
+} from './MediaVideo';
 
 /**
- * Best-available poster, backdrop, logo, and trailer for a title — one resolved URL per asset type.
+ * Best-available poster, backdrop and logo for a title (one resolved image per type), and its videos.
  * @export
  * @interface MediaAssetsResponse
  */
@@ -32,25 +32,26 @@ export interface MediaAssetsResponse {
      * @type {{ [key: string]: string; }}
      * @memberof MediaAssetsResponse
      */
-    poster?: { [key: string]: string; };
+    poster?: { [key: string]: string; } | null;
     /**
      * Best backdrop image URLs keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`), or null if no backdrop is available.
      * @type {{ [key: string]: string; }}
      * @memberof MediaAssetsResponse
      */
-    backdrop?: { [key: string]: string; };
+    backdrop?: { [key: string]: string; } | null;
     /**
      * Best title logo (English preferred) URLs keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`), or null if no logo is available.
      * @type {{ [key: string]: string; }}
      * @memberof MediaAssetsResponse
      */
-    logo?: { [key: string]: string; };
+    logo?: { [key: string]: string; } | null;
     /**
+     * The title's videos, in the catalogue's order (at most 20). Empty when it has none. The order isn't a ranking: pick the one you want by `type`, `official`, `iso_639_1` or `published_at`.
      * 
-     * @type {MediaAssetsTrailer}
+     * @type {Array<MediaVideo>}
      * @memberof MediaAssetsResponse
      */
-    trailer?: MediaAssetsTrailer | null;
+    videos?: Array<MediaVideo>;
 }
 
 /**
@@ -73,7 +74,7 @@ export function MediaAssetsResponseFromJSONTyped(json: any, ignoreDiscriminator:
         'poster': json['poster'] == null ? undefined : json['poster'],
         'backdrop': json['backdrop'] == null ? undefined : json['backdrop'],
         'logo': json['logo'] == null ? undefined : json['logo'],
-        'trailer': json['trailer'] == null ? undefined : MediaAssetsTrailerFromJSON(json['trailer']),
+        'videos': json['videos'] == null ? undefined : ((json['videos'] as Array<any>).map(MediaVideoFromJSON)),
     };
 }
 
@@ -91,7 +92,7 @@ export function MediaAssetsResponseToJSONTyped(value?: MediaAssetsResponse | nul
         'poster': value['poster'],
         'backdrop': value['backdrop'],
         'logo': value['logo'],
-        'trailer': MediaAssetsTrailerToJSON(value['trailer']),
+        'videos': value['videos'] == null ? undefined : ((value['videos'] as Array<any>).map(MediaVideoToJSON)),
     };
 }
 

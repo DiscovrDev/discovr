@@ -1,25 +1,21 @@
 
-# MediaItemTrailer
+# SkipSegmentType
 
-The best trailer or clip for a title.
+The kind of skippable playback section: - `intro` — opening title sequence or theme song - `recap` — \"previously on...\" summary before the episode starts - `outro` — end credits sequence - `preview` — \"next time on...\" teaser - `post_credits` — mid- or post-credits scene 
 
 ## Properties
 
 Name | Type
 ------------ | -------------
-`key` | string
-`url` | string
 
 ## Example
 
 ```typescript
-import type { MediaItemTrailer } from 'discovr'
+import type { SkipSegmentType } from 'discovr'
 
 // TODO: Update the object below with actual values
 const example = {
-  "key": 6ZfuNTqbHE8,
-  "url": https://www.youtube.com/watch?v=6ZfuNTqbHE8,
-} satisfies MediaItemTrailer
+} satisfies SkipSegmentType
 
 console.log(example)
 
@@ -28,7 +24,7 @@ const exampleJSON: string = JSON.stringify(example)
 console.log(exampleJSON)
 
 // Parse the JSON string back to an object
-const exampleParsed = JSON.parse(exampleJSON) as MediaItemTrailer
+const exampleParsed = JSON.parse(exampleJSON) as SkipSegmentType
 console.log(exampleParsed)
 ```
 

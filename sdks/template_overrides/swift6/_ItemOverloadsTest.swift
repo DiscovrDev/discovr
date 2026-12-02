@@ -122,11 +122,10 @@ private final class LoopbackHTTPServer: @unchecked Sendable {
         guard parts.count >= 2 else { return }
         let method = String(parts[0])
         let fullTarget = String(parts[1])
-        let path = fullTarget.split(separator: "?").first.map(String.init) ?? fullTarget
         let bodyData = raw[end.upperBound..<min(raw.count, end.upperBound + contentLength)]
         let bodyText = String(data: bodyData, encoding: .utf8) ?? ""
 
-        let (status, responseBody) = handler(method, path, bodyText)
+        let (status, responseBody) = handler(method, fullTarget, bodyText)
         let header = "HTTP/1.1 \(status) OK\r\nContent-Type: application/json\r\nContent-Length: \(responseBody.count)\r\nConnection: close\r\n\r\n"
         var payload = Data(header.utf8)
         payload.append(responseBody)
@@ -170,6 +169,7 @@ final class ItemOverloadsTest: XCTestCase {
     private let successJson = Data(#"{"message":"ok"}"#.utf8)
     private let mediaJson = Data(#"{"id":"MV_550","media_type":"movie","movie":{"id":"MV_550","tmdb_id":550,"title":"Fight Club","genres":[]}}"#.utf8)
     private let assetsJson = Data(#"{"images":{"posters":[],"backdrops":[],"logos":[]},"videos":[]}"#.utf8)
+    private let segmentsJson = Data(#"{"media_id":"TV_1396","season":2,"episode":5,"segments":[{"type":"intro","start_ms":10000,"end_ms":45000},{"type":"outro","start_ms":2700000,"end_ms":null}]}"#.utf8)
     private let similarJson = Data(#"{"page":1,"results":[],"total_pages":1,"total_results":0}"#.utf8)
     private let seasonDetailsJson = Data(#"{"show_id":"TV_1396","show_tmdb_id":1396,"id":1,"name":"Season 1","season_number":1,"episodes":[]}"#.utf8)
     private let seasonStateJson = Data(#"{"season":1,"completed":false,"episodes":[]}"#.utf8)
@@ -183,7 +183,7 @@ final class ItemOverloadsTest: XCTestCase {
         let titleRefs: [any DiscovrTitleRef] = [
             MediaItem(id: "MV_550", title: "Fight Club", overview: "", mediaType: .movie, type: .media, ref: "MV_550@row"),
             TitleListItem(id: "TV_1396", mediaType: .tv, title: "Breaking Bad", posterPath: [:], backdropPath: [:], rating: .liked, watchlist: true, updatedAt: at),
-            PlaybackItem(id: "TV_1396", ref: "TV_1396@cw", mediaType: .tv, title: "Breaking Bad", posterPath: [:], backdropPath: [:], season: 2, episode: 5, createdAt: at),
+            PlaybackItem(id: "TV_1396", ref: "TV_1396@cw", mediaType: .tv, status: .inProgress, title: "Breaking Bad", posterPath: [:], backdropPath: [:], season: 2, episode: 5, createdAt: at),
             SearchResult(id: "MV_13", tmdbId: 13, mediaType: .movie, ref: "MV_13@sr"),
             SimilarResult(id: "MV_14", ref: "MV_14@sim", tmdbId: 14, mediaType: .movie),
             KnownForItem(id: "MV_15", ref: "MV_15@kf", tmdbId: 15, mediaType: .movie),
@@ -204,6 +204,7 @@ final class ItemOverloadsTest: XCTestCase {
         let successData = successJson
         let mediaData = mediaJson
         let assetsData = assetsJson
+        let segmentsData = segmentsJson
         let similarData = similarJson
         let seasonDetailsData = seasonDetailsJson
         let seasonStateData = seasonStateJson
@@ -212,8 +213,9 @@ final class ItemOverloadsTest: XCTestCase {
         let rowData = rowJson
         let rowItemsData = rowItemsJson
 
-        let server = try LoopbackHTTPServer { method, path, body in
-            recorder.record(path: "\(method) \(path)", body: body)
+        let server = try LoopbackHTTPServer { method, fullTarget, body in
+            let path = fullTarget.split(separator: "?").first.map(String.init) ?? fullTarget
+            recorder.record(path: "\(method) \(fullTarget)", body: body)
 
             if path == "/auth/demo-session" {
                 return (200, Data(#"{"refreshToken":"rt_test","expiresAt":9999999999}"#.utf8))
@@ -222,6 +224,7 @@ final class ItemOverloadsTest: XCTestCase {
                 return (200, Data(#"{"sessionToken":"st_test","snapshotId":"snap1","expiresAt":9999999999}"#.utf8))
             }
             if path.hasSuffix("/assets") { return (200, assetsData) }
+            if path.hasSuffix("/segments") { return (200, segmentsData) }
             if path.hasSuffix("/similar") { return (200, similarData) }
             if path.contains("/seasons/") && path.hasPrefix("/media/") { return (200, seasonDetailsData) }
             if path.contains("/seasons/") && path.hasPrefix("/profile/titles/") { return (200, seasonStateData) }
@@ -248,12 +251,14 @@ final class ItemOverloadsTest: XCTestCase {
         let at = Date(timeIntervalSince1970: 0)
         let mediaItem = MediaItem(id: "MV_550", title: "Fight Club", overview: "", mediaType: .movie, type: .media, ref: "MV_550@row")
         let titleNoRef = TitleListItem(id: "TV_1396", mediaType: .tv, title: "Breaking Bad", posterPath: [:], backdropPath: [:], rating: .liked, watchlist: true, updatedAt: at)
-        let playbackItem = PlaybackItem(id: "TV_1396", ref: "TV_1396@cw", mediaType: .tv, title: "Breaking Bad", posterPath: [:], backdropPath: [:], season: 2, episode: 5, createdAt: at)
+        let playbackItem = PlaybackItem(id: "TV_1396", ref: "TV_1396@cw", mediaType: .tv, status: .inProgress, title: "Breaking Bad", posterPath: [:], backdropPath: [:], season: 2, episode: 5, createdAt: at)
         let navTile = NavigationItem(id: "nav-action", title: "Action", pageId: "pAction123", ref: "pAction123@nav", type: .navigation)
         let provTile = ProviderItem(id: "prov-8", title: "Provider", pageId: "pProv8", type: .provider, paths: [:])
 
         _ = try await client.getMedia(mediaItem)
         _ = try await client.getMediaAssets(mediaItem)
+        _ = try await client.getMediaSegments(mediaItem)
+        _ = try await client.getMediaSegments(playbackItem)
         _ = try await client.getSimilarRecommendations(mediaItem)
         _ = try await client.getSeasonDetails(playbackItem, seasonNumber: 2)
         _ = try await client.getTitleState(mediaItem, providers: true)
@@ -289,5 +294,9 @@ final class ItemOverloadsTest: XCTestCase {
         let tvObj = parsed?["tv"] as? [String: Any]
         XCTAssertEqual(tvObj?["season"] as? Int, 2, "Expected PlaybackItem tv season in \(trackerBody)")
         XCTAssertEqual(tvObj?["episode"] as? Int, 5, "Expected PlaybackItem tv episode in \(trackerBody)")
+        XCTAssertTrue(
+            paths.contains { $0.contains("/segments") && $0.contains("season=2") && $0.contains("episode=5") },
+            "Expected PlaybackItem season/episode defaults in \(paths)"
+        )
     }
 }

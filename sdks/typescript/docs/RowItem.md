@@ -17,7 +17,7 @@ Name | Type
 `rating` | number
 `genres` | Array&lt;string&gt;
 `logoPath` | { [key: string]: string; }
-`trailer` | [MediaItemTrailer](MediaItemTrailer.md)
+`videos` | [Array&lt;MediaVideo&gt;](MediaVideo.md)
 `runtime` | number
 `numberOfSeasons` | number
 `type` | [ProviderItemType](ProviderItemType.md)
@@ -44,7 +44,7 @@ const example = {
   "rating": 8.4,
   "genres": [Drama, Thriller],
   "logoPath": {w185=https://cdn.example.com/w185/wwemzKWzjKYJFfCeiB57q3r4Bcm.png, w500=https://cdn.example.com/w500/wwemzKWzjKYJFfCeiB57q3r4Bcm.png, original=https://cdn.example.com/original/wwemzKWzjKYJFfCeiB57q3r4Bcm.png},
-  "trailer": null,
+  "videos": null,
   "runtime": 139,
   "numberOfSeasons": 5,
   "type": null,

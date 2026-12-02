@@ -149,32 +149,49 @@ SetRatingPayload:
       $ref: "#/Rating"
   additionalProperties: false
 
+PlaybackStatus:
+  type: string
+  description: |
+    Whether the title is currently mid-watch (`in_progress`) or queued at the next aired episode of a TV series (`up_next`).
+  enum:
+    - in_progress
+    - up_next
+  example: "in_progress"
+
 TitlePlayback:
   type: object
-  description: The active profile's live resume position for an in-progress title.
+  description: The active profile's Continue Watching state for a title — either a live resume position (`in_progress`) or the next aired episode of a TV series (`up_next`).
   required:
+    - status
     - updatedAt
   properties:
+    status:
+      $ref: "#/PlaybackStatus"
     progress:
       type: number
       minimum: 0
       maximum: 100
-      description: How far through the movie or episode the viewer is, as a percentage (0–100).
+      description: How far through the movie or episode the viewer is, as a percentage (0–100). `0` for `up_next` items.
       example: 45.5
     season:
       type: integer
       minimum: 1
-      description: Season number of the episode currently being watched (TV shows only).
+      description: Season number of the active or up-next episode (TV shows only).
       example: 2
     episode:
       type: integer
       minimum: 1
-      description: Episode number currently being watched (TV shows only).
+      description: Episode number of the active or up-next episode (TV shows only).
       example: 5
+    reason:
+      type: string
+      description: |
+        Present when `status` is `"up_next"` to explain why the episode is queued — for example `"next_episode"` (next episode in the same season) or `"next_season"` (first episode of the next season). Treat this as an open string and tolerate unknown future values.
+      example: "next_episode"
     updatedAt:
       type: string
       format: date-time
-      description: When this position was last recorded.
+      description: When this state was last updated.
       example: "2026-01-15T20:00:00.000Z"
   additionalProperties: false
 
@@ -239,7 +256,7 @@ TitleState:
       anyOf:
         - $ref: "#/TitlePlayback"
         - type: "null"
-      description: Live resume position if the viewer is currently mid-watch, or `null` otherwise.
+      description: The active profile's Continue Watching state for this title — either a live resume position (`in_progress`) or the queued next aired TV episode (`up_next`), or `null` otherwise.
     providers:
       type: array
       description: Streaming services where this title is available, filtered to the account's selected providers. Present only when `providers=true` is passed to `getTitleState`.

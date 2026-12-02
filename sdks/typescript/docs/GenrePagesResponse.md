@@ -1,25 +1,23 @@
 
-# MediaAssetsTrailer
+# GenrePagesResponse
 
-The best trailer or clip for this title, picked from the available videos — prefers official YouTube trailers, then teasers, then clips, then the first available video. 
+Ordered list of genre navigation pages for a media type.
 
 ## Properties
 
 Name | Type
 ------------ | -------------
-`key` | string
-`url` | string
+`items` | [Array&lt;NavigationItem&gt;](NavigationItem.md)
 
 ## Example
 
 ```typescript
-import type { MediaAssetsTrailer } from 'discovr'
+import type { GenrePagesResponse } from 'discovr'
 
 // TODO: Update the object below with actual values
 const example = {
-  "key": 6ZfuNTqbHE8,
-  "url": https://www.youtube.com/watch?v=6ZfuNTqbHE8,
-} satisfies MediaAssetsTrailer
+  "items": null,
+} satisfies GenrePagesResponse
 
 console.log(example)
 
@@ -28,7 +26,7 @@ const exampleJSON: string = JSON.stringify(example)
 console.log(exampleJSON)
 
 // Parse the JSON string back to an object
-const exampleParsed = JSON.parse(exampleJSON) as MediaAssetsTrailer
+const exampleParsed = JSON.parse(exampleJSON) as GenrePagesResponse
 console.log(exampleParsed)
 ```
 

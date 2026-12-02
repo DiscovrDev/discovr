@@ -92,3 +92,106 @@ item:
         $ref: "../shared/responses.yaml#/RateLimited"
       "503":
         $ref: "../shared/responses.yaml#/ServiceUnavailable"
+
+genres:
+  # GET /pages/genres
+  get:
+    tags:
+      - Discovr
+      - Pages
+    summary: List genre pages
+    description: |
+      Returns the catalog of genre pages for a media type in stable order.
+
+      Each tile carries a permanent `page_id` you can open with `GET /pages/{pageId}` (or pass the tile directly to `getPage(tile)` in the SDK) without loading Home first — useful for deep links, widgets, shortcuts, or Apple TV Top Shelf modes.
+
+      Because a genre page differs by media type ("Romance" under Movies is distinct from "Romance" under Series), pass `mediaType` to choose the catalog. Items carry no profile-bound `ref`.
+
+      **Auth tier:** identity — send your refresh token in `Authorization: Bearer`. Works before a profile is selected.
+    operationId: listGenrePages
+    x-tier: identity
+    x-cache-policy: "ttl:3600"
+    security:
+      - BearerAuth: []
+    parameters:
+      - name: mediaType
+        in: query
+        required: false
+        x-ts-coerce: "any"
+        description: Media type scope for the returned genre pages (`movie`, `tv`, or `all`). Defaults to `all`.
+        schema:
+          type: string
+          enum: [movie, tv, all]
+          default: all
+    responses:
+      "200":
+        description: Genre pages retrieved successfully
+        content:
+          application/json:
+            schema:
+              $ref: "./schemas.yaml#/GenrePagesResponse"
+      "400":
+        $ref: "../shared/responses.yaml#/BadRequest"
+      "401":
+        $ref: "../shared/responses.yaml#/Unauthorized"
+      "500":
+        $ref: "../shared/responses.yaml#/InternalServerError"
+      "429":
+        $ref: "../shared/responses.yaml#/RateLimited"
+      "503":
+        $ref: "../shared/responses.yaml#/ServiceUnavailable"
+
+providers:
+  # GET /pages/providers
+  get:
+    tags:
+      - Discovr
+      - Pages
+    summary: List provider pages
+    description: |
+      Returns streaming-service pages for the signed-in account's saved providers, in saved order.
+
+      Each tile carries a permanent `page_id` you can open with `GET /pages/{pageId}` (or pass the tile directly to `getPage(tile)` in the SDK) and square logo URLs in `paths`. Returns an empty `items` array when the account has no saved streaming services.
+
+      **Auth tier:** identity — send your refresh token in `Authorization: Bearer`. Works before a profile is selected.
+    operationId: listProviderPages
+    x-tier: identity
+    x-cache-policy: none
+    security:
+      - BearerAuth: []
+    parameters:
+      - name: mediaType
+        in: query
+        required: false
+        x-ts-coerce: "any"
+        description: Media type filter applied to each returned provider page (`movie`, `tv`, or `all`). Defaults to `all`.
+        schema:
+          type: string
+          enum: [movie, tv, all]
+          default: all
+      - name: limit
+        in: query
+        required: false
+        description: Maximum number of provider pages to return (1–50, default 20).
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 50
+          default: 20
+    responses:
+      "200":
+        description: Provider pages retrieved successfully
+        content:
+          application/json:
+            schema:
+              $ref: "./schemas.yaml#/ProviderPagesResponse"
+      "400":
+        $ref: "../shared/responses.yaml#/BadRequest"
+      "401":
+        $ref: "../shared/responses.yaml#/Unauthorized"
+      "500":
+        $ref: "../shared/responses.yaml#/InternalServerError"
+      "429":
+        $ref: "../shared/responses.yaml#/RateLimited"
+      "503":
+        $ref: "../shared/responses.yaml#/ServiceUnavailable"

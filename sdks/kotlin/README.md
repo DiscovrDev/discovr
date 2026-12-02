@@ -81,6 +81,7 @@ All URIs are relative to *https://api.discovr.media*
 | *DiscovrApi* | [**exchangeWebAuthCode**](docs/DiscovrApi.md#exchangewebauthcode) | **POST** /auth/web/token | Redeem a web sign-in code |
 | *DiscovrApi* | [**getMedia**](docs/DiscovrApi.md#getmedia) | **GET** /media/{mediaId} | Get media details |
 | *DiscovrApi* | [**getMediaAssets**](docs/DiscovrApi.md#getmediaassets) | **GET** /media/{mediaId}/assets | Get media assets |
+| *DiscovrApi* | [**getMediaSegments**](docs/DiscovrApi.md#getmediasegments) | **GET** /media/{mediaId}/segments | Get skip segments |
 | *DiscovrApi* | [**getPage**](docs/DiscovrApi.md#getpage) | **GET** /pages/{pageId} | Get a page |
 | *DiscovrApi* | [**getPlaybackItems**](docs/DiscovrApi.md#getplaybackitems) | **GET** /profile/playback | Get playback items |
 | *DiscovrApi* | [**getProfile**](docs/DiscovrApi.md#getprofile) | **GET** /profiles/{profileId} | Get a profile |
@@ -95,6 +96,8 @@ All URIs are relative to *https://api.discovr.media*
 | *DiscovrApi* | [**getTitleState**](docs/DiscovrApi.md#gettitlestate) | **GET** /profile/titles/{mediaId} | Get the active profile's state for a title |
 | *DiscovrApi* | [**getTitles**](docs/DiscovrApi.md#gettitles) | **GET** /profile/titles | List titles by rating, watchlist, or watch history |
 | *DiscovrApi* | [**importHistory**](docs/DiscovrApi.md#importhistory) | **POST** /profile/history | Import a watch history entry |
+| *DiscovrApi* | [**listGenrePages**](docs/DiscovrApi.md#listgenrepages) | **GET** /pages/genres | List genre pages |
+| *DiscovrApi* | [**listProviderPages**](docs/DiscovrApi.md#listproviderpages) | **GET** /pages/providers | List provider pages |
 | *DiscovrApi* | [**markUnwatched**](docs/DiscovrApi.md#markunwatched) | **DELETE** /profile/titles/{mediaId}/watched | Mark a title, season, or episode as unwatched |
 | *DiscovrApi* | [**markWatched**](docs/DiscovrApi.md#markwatched) | **PUT** /profile/titles/{mediaId}/watched | Mark a title, season, or episode as watched |
 | *DiscovrApi* | [**mintSessionToken**](docs/DiscovrApi.md#mintsessiontoken) | **POST** /auth/session-token | Mint a session token |
@@ -110,12 +113,15 @@ All URIs are relative to *https://api.discovr.media*
 | *DiscovrApi* | [**updateProfile**](docs/DiscovrApi.md#updateprofile) | **PATCH** /profiles/{profileId} | Update a profile |
 | *MediaApi* | [**getMedia**](docs/MediaApi.md#getmedia) | **GET** /media/{mediaId} | Get media details |
 | *MediaApi* | [**getMediaAssets**](docs/MediaApi.md#getmediaassets) | **GET** /media/{mediaId}/assets | Get media assets |
+| *MediaApi* | [**getMediaSegments**](docs/MediaApi.md#getmediasegments) | **GET** /media/{mediaId}/segments | Get skip segments |
 | *MediaApi* | [**getSeasonDetails**](docs/MediaApi.md#getseasondetails) | **GET** /media/{mediaId}/seasons/{seasonNumber} | Get TV season details |
 | *MediaApi* | [**getSimilarRecommendations**](docs/MediaApi.md#getsimilarrecommendations) | **GET** /media/{mediaId}/similar | Get similar titles |
 | *MiscApi* | [**getProfileImages**](docs/MiscApi.md#getprofileimages) | **GET** /profile-images | List avatar images |
 | *MiscApi* | [**searchGifs**](docs/MiscApi.md#searchgifs) | **GET** /gif-search | Search GIFs |
 | *PagesApi* | [**createPage**](docs/PagesApi.md#createpage) | **POST** /pages | Create a recommendation page |
 | *PagesApi* | [**getPage**](docs/PagesApi.md#getpage) | **GET** /pages/{pageId} | Get a page |
+| *PagesApi* | [**listGenrePages**](docs/PagesApi.md#listgenrepages) | **GET** /pages/genres | List genre pages |
+| *PagesApi* | [**listProviderPages**](docs/PagesApi.md#listproviderpages) | **GET** /pages/providers | List provider pages |
 | *ProfileListsApi* | [**addToWatchlist**](docs/ProfileListsApi.md#addtowatchlist) | **PUT** /profile/titles/{mediaId}/watchlist | Add a title to the watchlist |
 | *ProfileListsApi* | [**clearRating**](docs/ProfileListsApi.md#clearrating) | **DELETE** /profile/titles/{mediaId}/rating | Clear a title's rating |
 | *ProfileListsApi* | [**deletePlaybackItem**](docs/ProfileListsApi.md#deleteplaybackitem) | **DELETE** /profile/playback/{mediaId} | Remove a title from Continue Watching |
@@ -166,6 +172,7 @@ All URIs are relative to *https://api.discovr.media*
  - [api.discovr.models.EpisodeRef](docs/EpisodeRef.md)
  - [api.discovr.models.FilterSpec](docs/FilterSpec.md)
  - [api.discovr.models.Genre](docs/Genre.md)
+ - [api.discovr.models.GenrePagesResponse](docs/GenrePagesResponse.md)
  - [api.discovr.models.GetProfilesResponse](docs/GetProfilesResponse.md)
  - [api.discovr.models.GetRowItemsResponse](docs/GetRowItemsResponse.md)
  - [api.discovr.models.GetRowsResponse](docs/GetRowsResponse.md)
@@ -175,28 +182,29 @@ All URIs are relative to *https://api.discovr.media*
  - [api.discovr.models.ImportHistoryPayload](docs/ImportHistoryPayload.md)
  - [api.discovr.models.KnownForItem](docs/KnownForItem.md)
  - [api.discovr.models.MediaAssetsResponse](docs/MediaAssetsResponse.md)
- - [api.discovr.models.MediaAssetsTrailer](docs/MediaAssetsTrailer.md)
  - [api.discovr.models.MediaCredits](docs/MediaCredits.md)
  - [api.discovr.models.MediaExternalIds](docs/MediaExternalIds.md)
  - [api.discovr.models.MediaItem](docs/MediaItem.md)
- - [api.discovr.models.MediaItemTrailer](docs/MediaItemTrailer.md)
  - [api.discovr.models.MediaItemType](docs/MediaItemType.md)
  - [api.discovr.models.MediaResponse](docs/MediaResponse.md)
  - [api.discovr.models.MediaResponseMovie](docs/MediaResponseMovie.md)
  - [api.discovr.models.MediaResponseTv](docs/MediaResponseTv.md)
  - [api.discovr.models.MediaResponseTvSeason](docs/MediaResponseTvSeason.md)
+ - [api.discovr.models.MediaVideo](docs/MediaVideo.md)
  - [api.discovr.models.MintSessionTokenPayload](docs/MintSessionTokenPayload.md)
  - [api.discovr.models.NavigationItem](docs/NavigationItem.md)
  - [api.discovr.models.NavigationItemType](docs/NavigationItemType.md)
  - [api.discovr.models.Page](docs/Page.md)
  - [api.discovr.models.PlaybackItem](docs/PlaybackItem.md)
  - [api.discovr.models.PlaybackListResponse](docs/PlaybackListResponse.md)
+ - [api.discovr.models.PlaybackStatus](docs/PlaybackStatus.md)
  - [api.discovr.models.Profile](docs/Profile.md)
  - [api.discovr.models.ProfileImagesResponse](docs/ProfileImagesResponse.md)
  - [api.discovr.models.ProviderInfo](docs/ProviderInfo.md)
  - [api.discovr.models.ProviderInfoRegion](docs/ProviderInfoRegion.md)
  - [api.discovr.models.ProviderItem](docs/ProviderItem.md)
  - [api.discovr.models.ProviderItemType](docs/ProviderItemType.md)
+ - [api.discovr.models.ProviderPagesResponse](docs/ProviderPagesResponse.md)
  - [api.discovr.models.RateLimitedError](docs/RateLimitedError.md)
  - [api.discovr.models.Rating](docs/Rating.md)
  - [api.discovr.models.RefreshTokenResponse](docs/RefreshTokenResponse.md)
@@ -215,6 +223,9 @@ All URIs are relative to *https://api.discovr.media*
  - [api.discovr.models.SignOutResponse](docs/SignOutResponse.md)
  - [api.discovr.models.SimilarResponse](docs/SimilarResponse.md)
  - [api.discovr.models.SimilarResult](docs/SimilarResult.md)
+ - [api.discovr.models.SkipSegment](docs/SkipSegment.md)
+ - [api.discovr.models.SkipSegmentType](docs/SkipSegmentType.md)
+ - [api.discovr.models.SkipSegmentsResponse](docs/SkipSegmentsResponse.md)
  - [api.discovr.models.SuccessMessage](docs/SuccessMessage.md)
  - [api.discovr.models.TitleListItem](docs/TitleListItem.md)
  - [api.discovr.models.TitleListResponse](docs/TitleListResponse.md)

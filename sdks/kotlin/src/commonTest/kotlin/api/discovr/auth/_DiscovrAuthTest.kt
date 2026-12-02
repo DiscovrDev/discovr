@@ -6,6 +6,8 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -17,6 +19,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Clock
 
 /**
  * Tests for `_DiscovrAuth`'s web-auth CSRF `state` handling: generation,
@@ -388,6 +391,7 @@ class DiscovrAuthTest {
         val auth = authOver(storageWithSelectedProfile(), rememberProfile = true)
 
         assertEquals("profile-1", auth.getActiveProfileId())
+        assertEquals("snap1", auth.currentSnapshotId)
         assertEquals(AuthState(signedIn = true, profileId = "profile-1"), auth.state.value)
     }
 
@@ -608,5 +612,186 @@ class DiscovrAuthTest {
 
         assertNull(typedApiErrorFor(404, """{"error":"not-found"}"""))
         assertNull(typedApiErrorFor(409, """{"error":"duplicate"}"""))
+    }
+
+    @Test
+    fun clearProfileDropsActiveProfileWithoutSigningOut() = runTest {
+        val storage = FakeAuthStorage()
+        val (engine, _) = network {
+            """{"sessionToken":"st_1","snapshotId":"snap1","expiresAt":${Clock.System.now().epochSeconds + 1800}}"""
+        }
+        val auth = _DiscovrAuth("test-client-id", AuthConfig(storage = storage, rememberProfile = true), engine)
+        auth.acceptRefreshToken("rt_valid")
+        auth.selectProfile("profile-1")
+        assertEquals("profile-1", auth.getActiveProfileId())
+        assertTrue(auth.hasActiveProfile)
+
+        auth.clearProfile()
+
+        assertTrue(auth.isSignedIn)
+        assertNull(auth.getActiveProfileId())
+        assertFalse(auth.hasActiveProfile)
+        assertNull(auth.state.value.profileId)
+        assertNull(auth.sessionState.value.snapshotId)
+        assertEquals("rt_valid", storage.get("discovr_refresh_token"))
+        assertNull(storage.get("discovr_active_profile_id"))
+        assertNull(storage.get("discovr_session_token"))
+    }
+
+    @Test
+    fun refreshSessionIsNoOpWhileFreshAndDetectsTurnoverWhenExpired() = runTest {
+        val storage = FakeAuthStorage()
+        var mintCount = 0
+        var nextSnapshot = "snap1"
+        var nextExpiryOffset = 1800L
+        val (engine, _) = network {
+            mintCount++
+            """{"sessionToken":"st_$mintCount","snapshotId":"$nextSnapshot","expiresAt":${Clock.System.now().epochSeconds + nextExpiryOffset}}"""
+        }
+        val auth = _DiscovrAuth("test-client-id", AuthConfig(storage = storage), engine)
+        auth.acceptRefreshToken("rt_valid")
+
+        // No active profile -> no-op.
+        assertFalse(auth.refreshSession())
+        assertEquals(0, mintCount)
+
+        // Fresh session -> no-op.
+        auth.selectProfile("profile-1")
+        assertEquals(1, mintCount)
+        assertFalse(auth.refreshSession())
+        assertEquals(1, mintCount)
+
+        // Expired token with same snapshot -> renews without reporting turnover.
+        nextExpiryOffset = 10L // inside 60s refresh buffer
+        auth.selectProfile("profile-1")
+        assertEquals(2, mintCount)
+        nextExpiryOffset = 1800L
+        assertFalse(auth.refreshSession())
+        assertEquals(3, mintCount)
+
+        // Expired token with new snapshot -> returns true.
+        nextExpiryOffset = 10L
+        auth.selectProfile("profile-1")
+        nextSnapshot = "snap2"
+        nextExpiryOffset = 1800L
+        assertTrue(auth.refreshSession())
+        assertEquals("snap2", auth.sessionState.value.snapshotId)
+    }
+
+    @Test
+    fun setRememberProfileUpdatesPersistenceImmediately() = runTest {
+        val storage = FakeAuthStorage()
+        val (engine, _) = network {
+            """{"sessionToken":"st_1","snapshotId":"snap1","expiresAt":${Clock.System.now().epochSeconds + 1800}}"""
+        }
+        val auth = _DiscovrAuth("test-client-id", AuthConfig(storage = storage, rememberProfile = false), engine)
+        auth.acceptRefreshToken("rt_valid")
+        auth.selectProfile("profile-1")
+
+        assertFalse(auth.rememberProfile)
+        assertNull(storage.get("discovr_active_profile_id"))
+
+        auth.setRememberProfile(true)
+        assertTrue(auth.rememberProfile)
+        assertEquals("profile-1", storage.get("discovr_active_profile_id"))
+        assertEquals("snap1", storage.get("discovr_snapshot_id"))
+
+        auth.setRememberProfile(false)
+        assertFalse(auth.rememberProfile)
+        assertNull(storage.get("discovr_active_profile_id"))
+        assertNull(storage.get("discovr_session_token"))
+        assertEquals("rt_valid", storage.get("discovr_refresh_token"))
+    }
+
+    @Test
+    fun clearProfileIsIdempotentAndSignOutClearsPersistedSnapshotId() = runTest {
+        val storage = FakeAuthStorage()
+        val (engine, _) = network {
+            """{"sessionToken":"st_1","snapshotId":"snap1","expiresAt":${Clock.System.now().epochSeconds + 1800}}"""
+        }
+        val auth = _DiscovrAuth("test-client-id", AuthConfig(storage = storage, rememberProfile = true), engine)
+        auth.acceptRefreshToken("rt_valid")
+        auth.selectProfile("profile-1")
+        assertEquals("snap1", storage.get("discovr_snapshot_id"))
+
+        auth.clearProfile()
+        assertNull(auth.getActiveProfileId())
+        assertNull(storage.get("discovr_snapshot_id"))
+        // Second call is a no-op and keeps signed-in state intact.
+        auth.clearProfile()
+        assertTrue(auth.isSignedIn)
+        assertNull(auth.getActiveProfileId())
+
+        // Re-select with rememberProfile=true, then signOut must clear persisted snapshot_id too.
+        auth.selectProfile("profile-1")
+        assertEquals("snap1", storage.get("discovr_snapshot_id"))
+        auth.signOut()
+        assertFalse(auth.isSignedIn)
+        assertNull(storage.get("discovr_snapshot_id"))
+        assertNull(storage.get("discovr_active_profile_id"))
+    }
+
+    @Test
+    fun inFlightRefreshDoesNotResurrectAfterClearProfileOrOverwriteNewProfile() = runTest {
+        val started1 = CompletableDeferred<Unit>()
+        val gate1 = CompletableDeferred<Unit>()
+        var mintCall = 0
+        val engine = MockEngine { _ ->
+            mintCall++
+            val body = when (mintCall) {
+                1 -> """{"sessionToken":"st_exp1","snapshotId":"snap1","expiresAt":${Clock.System.now().epochSeconds + 10}}"""
+                2 -> {
+                    started1.complete(Unit)
+                    gate1.await()
+                    """{"sessionToken":"st_stale","snapshotId":"snap_stale","expiresAt":${Clock.System.now().epochSeconds + 1800}}"""
+                }
+                else -> """{"sessionToken":"st_b","snapshotId":"snapB1","expiresAt":${Clock.System.now().epochSeconds + 1800}}"""
+            }
+            respond(body, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+        }
+        val storage = FakeAuthStorage()
+        val auth = _DiscovrAuth("test-client-id", AuthConfig(storage = storage, rememberProfile = true), engine)
+        auth.acceptRefreshToken("rt_valid")
+        auth.selectProfile("profile-1")
+
+        val pendingRefresh = async { auth.refreshSession() }
+        started1.await()
+        auth.clearProfile()
+        gate1.complete(Unit)
+
+        assertFalse(pendingRefresh.await())
+        assertNull(auth.getActiveProfileId())
+        assertFalse(auth.hasActiveProfile)
+        assertNull(auth.sessionState.value.snapshotId)
+
+        // Now verify slow profile-1 refresh cannot overwrite profile-2.
+        val started2 = CompletableDeferred<Unit>()
+        val gate2 = CompletableDeferred<Unit>()
+        var secondMint = 0
+        val engine2 = MockEngine { _ ->
+            secondMint++
+            val body = when (secondMint) {
+                1 -> """{"sessionToken":"st_a1","snapshotId":"snapA1","expiresAt":${Clock.System.now().epochSeconds + 10}}"""
+                2 -> {
+                    started2.complete(Unit)
+                    gate2.await()
+                    """{"sessionToken":"st_a2","snapshotId":"snapA2","expiresAt":${Clock.System.now().epochSeconds + 1800}}"""
+                }
+                else -> """{"sessionToken":"st_b1","snapshotId":"snapB1","expiresAt":${Clock.System.now().epochSeconds + 1800}}"""
+            }
+            respond(body, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+        }
+        val auth2 = _DiscovrAuth("test-client-id", AuthConfig(storage = FakeAuthStorage()), engine2)
+        auth2.acceptRefreshToken("rt_valid")
+        auth2.selectProfile("profile-1")
+
+        val slowRefresh = async { auth2.refreshSession() }
+        started2.await()
+        auth2.selectProfile("profile-2")
+        gate2.complete(Unit)
+
+        assertFalse(slowRefresh.await())
+        assertEquals("profile-2", auth2.getActiveProfileId())
+        assertEquals("snapB1", auth2.sessionState.value.snapshotId)
     }
 }

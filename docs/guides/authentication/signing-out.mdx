@@ -34,19 +34,19 @@ Your app doesn't need to track the result. Sign-out fires [`onAuthStateChanged()
 	work first.
 </Note>
 
-## There is no profile-level sign-out
+## Clearing or switching a profile without signing out
 
-This is the part worth internalising. A profile isn't something the user signs out **of** — it's a choice of who's watching, and the only way to change it is to choose someone else:
+This is the part worth internalising. A profile isn't something the user signs out **of** — it's a choice of who's watching. Keep `signOut()` for ending the account session on this device, and use [`clearProfile()`](/sdk-reference/authentication/clear-profile) or [`switchProfile()`](/sdk-reference/authentication/switch-profile) for viewer changes:
 
-| What the user wants                 | What you call                                                                    |
-| ----------------------------------- | -------------------------------------------------------------------------------- |
-| "That's not me — switch to Bob"     | [`switchProfile(bobId)`](/sdk-reference/authentication/switch-profile)           |
-| "Back to the who's-watching screen" | [`switchProfile()`](/sdk-reference/authentication/switch-profile) once they pick |
-| "Sign me out of this device"        | [`signOut()`](/sdk-reference/authentication/sign-out)                            |
+| What the user wants                 | What you call                                                                                          |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| "That's not me — switch to Bob"     | [`switchProfile(bobId)`](/sdk-reference/authentication/switch-profile)                                 |
+| "Back to the who's-watching screen" | [`clearProfile()`](/sdk-reference/authentication/clear-profile), then `selectProfile()` once they pick |
+| "Sign me out of this device"        | [`signOut()`](/sdk-reference/authentication/sign-out)                                                  |
 
 `signOut()` also forgets the profile if your client was set to remember it between launches (`rememberProfile`).
 
-Reaching for `signOut()` when someone only wanted a different profile costs them their whole 90-day session and sends them back through sign-in on a device they never left. Build the profile picker on `switchProfile()` and keep `signOut()` for an explicit, deliberate "sign out" control.
+Reaching for `signOut()` when someone only wanted to return to "Who's watching?" or pick a different profile costs them their whole 90-day session and sends them back through sign-in on a device they never left. Use `clearProfile()` to drop back to your profile picker, `switchProfile()` to swap directly, and keep `signOut()` for an explicit, deliberate "sign out" control.
 
 <Tip>
 	Switching profiles gives the new viewer their own fresh recommendations, and drops the cached
@@ -139,7 +139,7 @@ A `demoMode` client starts its first sandbox on first use, not after a sign-out.
 
 ## Related SDK reference
 
-[signOut](/sdk-reference/authentication/sign-out) · [switchProfile](/sdk-reference/authentication/switch-profile) · [onAuthStateChanged](/sdk-reference/authentication/on-auth-state-changed)
+[signOut](/sdk-reference/authentication/sign-out) · [clearProfile](/sdk-reference/authentication/clear-profile) · [switchProfile](/sdk-reference/authentication/switch-profile) · [onAuthStateChanged](/sdk-reference/authentication/on-auth-state-changed)
 
 ---
 

@@ -14,6 +14,8 @@ public struct Episode: Sendable, Codable, ParameterConvertible, Hashable {
     public var episodeTmdbId: Int
     /** Episode number within the season. */
     public var episodeNumber: Int
+    /** Continuous episode number across the entire series, or `null` when unavailable. */
+    public var absoluteNumber: Int?
     /** Episode title. */
     public var name: String
     /** Episode synopsis. */
@@ -39,9 +41,10 @@ public struct Episode: Sendable, Codable, ParameterConvertible, Hashable {
     /** Guest cast for this episode. */
     public var guestStars: [EpisodeGuestStar]?
 
-    public init(episodeTmdbId: Int, episodeNumber: Int, name: String, overview: String? = nil, stillPath: [String: String]? = nil, airDate: Date? = nil, runtime: Int? = nil, seasonNumber: Int, showId: String, productionCode: String? = nil, voteAverage: Double? = nil, voteCount: Int? = nil, crew: [EpisodeCrewMember]? = nil, guestStars: [EpisodeGuestStar]? = nil) {
+    public init(episodeTmdbId: Int, episodeNumber: Int, absoluteNumber: Int? = nil, name: String, overview: String? = nil, stillPath: [String: String]? = nil, airDate: Date? = nil, runtime: Int? = nil, seasonNumber: Int, showId: String, productionCode: String? = nil, voteAverage: Double? = nil, voteCount: Int? = nil, crew: [EpisodeCrewMember]? = nil, guestStars: [EpisodeGuestStar]? = nil) {
         self.episodeTmdbId = episodeTmdbId
         self.episodeNumber = episodeNumber
+        self.absoluteNumber = absoluteNumber
         self.name = name
         self.overview = overview
         self.stillPath = stillPath
@@ -59,6 +62,7 @@ public struct Episode: Sendable, Codable, ParameterConvertible, Hashable {
     public enum CodingKeys: String, CodingKey, CaseIterable {
         case episodeTmdbId = "episode_tmdb_id"
         case episodeNumber = "episode_number"
+        case absoluteNumber = "absolute_number"
         case name
         case overview
         case stillPath = "still_path"
@@ -79,6 +83,7 @@ public struct Episode: Sendable, Codable, ParameterConvertible, Hashable {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(episodeTmdbId, forKey: .episodeTmdbId)
         try container.encode(episodeNumber, forKey: .episodeNumber)
+        try container.encodeIfPresent(absoluteNumber, forKey: .absoluteNumber)
         try container.encode(name, forKey: .name)
         try container.encodeIfPresent(overview, forKey: .overview)
         try container.encodeIfPresent(stillPath, forKey: .stillPath)

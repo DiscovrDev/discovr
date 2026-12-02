@@ -103,6 +103,10 @@ export const HAND_MAINTAINED_COPIES: readonly CopyPair[] = [
 		dst: "public/sdks/typescript/src/_tests/ItemOverloads.test.ts",
 	},
 	{
+		src: "public/sdks/template_overrides/typescript-fetch/_tests/ContractDecode.test.ts",
+		dst: "public/sdks/typescript/src/_tests/ContractDecode.test.ts",
+	},
+	{
 		src: "public/sdks/template_overrides/kotlin/_DiscovrAuth.kt",
 		dst: "public/sdks/kotlin/src/commonMain/kotlin/api/discovr/auth/_DiscovrAuth.kt",
 	},
@@ -165,6 +169,10 @@ export const HAND_MAINTAINED_COPIES: readonly CopyPair[] = [
 	{
 		src: "public/sdks/template_overrides/kotlin/_MediaResponseDecodeTest.kt",
 		dst: "public/sdks/kotlin/src/commonTest/kotlin/api/discovr/_MediaResponseDecodeTest.kt",
+	},
+	{
+		src: "public/sdks/template_overrides/kotlin/_ContractDecodeTest.kt",
+		dst: "public/sdks/kotlin/src/commonTest/kotlin/api/discovr/_ContractDecodeTest.kt",
 	},
 	{
 		src: "public/sdks/template_overrides/kotlin/_PlaybackTrackerTest.kt",

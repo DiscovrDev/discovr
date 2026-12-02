@@ -37,7 +37,7 @@ Together, they tell you which button to show ("Resume from 45%", "Add to Watchli
 
 **Rating & watchlist** — `rating` is `"liked"`, `"disliked"`, `"super_liked"`, or `null`. `watchlist` is a boolean. Use these to show which buttons are active.
 
-**Playback** — Show a “Resume from 45%” button. `playback` is either `null` (nothing in progress) or an object with `progress` (0–100%), `updatedAt`, and—for TV—`season` and `episode`.
+**Playback** — Show a “Resume from 45%” or “Play S2, E1” button. `playback` is either `null` (nothing active in Continue Watching) or an object with `status` (`"in_progress"` or `"up_next"`), `progress` (0–100%, `0` for `up_next`), `updatedAt`, and—for TV—`season`, `episode`, and an optional `reason` (`"next_episode"` or `"next_season"`) when `status` is `"up_next"`.
 
 **Watched** — Show a “Seen before” badge. `watched` turns `true` as soon as the viewer has played any of the title, even briefly, so it doesn't mean they finished it. For a “Watched” checkmark use `completed` below. `plays` counts completed plays.
 
@@ -47,21 +47,24 @@ Together, they tell you which button to show ("Resume from 45%", "Add to Watchli
 
 ## How playback decides your button
 
-Check whether `playback` is non-null:
+Check whether `playback` is non-null, then branch on `playback.status`:
 
 ```mermaid
 flowchart TD
-    A{"state.playback present?"} -->|no| P1["Play<br/><i>not watching this</i>"]
-    A -->|yes| B{"playback.progress present?"}
+    A{"state.playback present?"} -->|no| P1["Play<br/><i>nothing active</i>"]
+    A -->|yes| S{"playback.status"}
+    S -->|up_next| U["Play S2, E1<br/><i>Next Episode / Next Season, no progress bar</i>"]
+    S -->|in_progress| B{"playback.progress > 0?"}
     B -->|yes| R["Resume at X%<br/><i>show a progress bar</i>"]
-    B -->|no| P2["Play<br/><i>fallback — started, but no progress to show</i>"]
+    B -->|no| P2["Play<br/><i>started, no progress to show</i>"]
 ```
 
-For **TV shows**, `playback` also includes `season` and `episode` so you can show "Resume Season 2, Episode 5" instead of just a percentage. For **movies**, it's just a progress percentage.
+For **TV shows**, `playback` includes `season` and `episode` — so an `"in_progress"` entry drives `"Resume Season 2, Episode 5"` with a progress bar, while an `"up_next"` entry drives `"Play Season 2, Episode 6"` (or `"Next Season"` when `reason === "next_season"`) starting from the beginning. For **movies**, `playback` is always `"in_progress"` with a progress percentage.
 
 <Tip>
-	**Resume bars** trace **`playback`**; **“Seen before” badges** trace **`watched`**. They differ by
-	design — a finished title has `watched: true` and `completed: true` while `playback` is `null`.
+	**Resume bars** trace **`playback`** when `status === "in_progress"`; **“Seen before” badges**
+	trace **`watched`**. A finished movie or fully caught-up show has `watched: true` and `completed:
+	true` while `playback` is `null`.
 </Tip>
 
 <Tip>
@@ -116,10 +119,18 @@ The snippet shows **`state.playback`** gating **`Resume`** versus **`Play`**, al
 import type { TitleState } from "discovr";
 
 function primaryCta(state: TitleState): { label: string; progress?: number } {
-	if (state.playback) {
-		return { label: "Resume", progress: state.playback.progress };
+	const playback = state.playback;
+	if (!playback) return { label: "Play" };
+
+	if (playback.status === "up_next") {
+		const label =
+			playback.season && playback.episode
+				? `Play S${playback.season}, E${playback.episode}`
+				: "Next Episode";
+		return { label };
 	}
-	return { label: "Play" };
+
+	return { label: "Resume", progress: playback.progress };
 }
 
 function liked(state: TitleState): boolean {
@@ -128,18 +139,25 @@ function liked(state: TitleState): boolean {
 ```
 
 ```kotlin Kotlin
+import api.discovr.models.PlaybackStatus
 import api.discovr.models.Rating
 import api.discovr.models.TitleState
 
 data class PrimaryCta(val label: String, val progress: Double? = null)
 
 fun primaryCta(state: TitleState): PrimaryCta {
-	val p = state.playback
-	return if (p != null) {
-		PrimaryCta(label = "Resume", progress = p.progress)
-	} else {
-		PrimaryCta(label = "Play")
-	}
+    val p = state.playback ?: return PrimaryCta(label = "Play")
+    return when (p.status) {
+        PlaybackStatus.up_next -> {
+            val label = if (p.season != null && p.episode != null) {
+                "Play S${p.season}, E${p.episode}"
+            } else {
+                "Next Episode"
+            }
+            PrimaryCta(label = label)
+        }
+        PlaybackStatus.in_progress -> PrimaryCta(label = "Resume", progress = p.progress)
+    }
 }
 
 fun liked(state: TitleState): Boolean = state.rating == Rating.liked
@@ -154,10 +172,21 @@ struct PrimaryCTA {
 }
 
 func primaryCTA(from state: TitleState) -> PrimaryCTA {
-	if let p = state.playback {
-		return PrimaryCTA(label: "Resume", progress: p.progress)
+	guard let playback = state.playback else {
+		return PrimaryCTA(label: "Play", progress: nil)
 	}
-	return PrimaryCTA(label: "Play", progress: nil)
+	switch playback.status {
+	case .upNext:
+		let label: String
+		if let season = playback.season, let episode = playback.episode {
+			label = "Play S\(season), E\(episode)"
+		} else {
+			label = "Next Episode"
+		}
+		return PrimaryCTA(label: label, progress: nil)
+	case .inProgress:
+		return PrimaryCTA(label: "Resume", progress: playback.progress)
+	}
 }
 
 func liked(_ state: TitleState) -> Bool {

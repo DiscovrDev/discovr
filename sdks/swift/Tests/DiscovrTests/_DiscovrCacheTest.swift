@@ -272,4 +272,175 @@ final class DiscovrCacheTest: XCTestCase {
         }
         XCTAssertEqual(refreshed, "v2")
     }
+
+    func testSessionScopedCacheHitVerifiesLivenessAndRefetchesOnSnapshotRotation() async throws {
+        actor Gate {
+            var checks = 0
+            var rotatedSnapshot: String? = nil
+            func check() -> String? {
+                checks += 1
+                return rotatedSnapshot
+            }
+            func setRotated(_ snap: String?) { rotatedSnapshot = snap }
+        }
+        let gate = Gate()
+        let cache = _DiscovrCache(ensureSessionFresh: { await gate.check() })
+        let counter = Counter()
+
+        // Cache miss does not call ensureSessionFresh.
+        let v1 = try await cache.wrap(
+            operationId: "getPage",
+            keyParams: ["pageId": "home"],
+            ttlSeconds: nil,
+            bypass: false,
+            sessionScoped: true
+        ) { "v\(await counter.next())" }
+        XCTAssertEqual(v1, "v1")
+        let checksAfterMiss = await gate.checks
+        XCTAssertEqual(checksAfterMiss, 0)
+
+        // Unchanged snapshot: cache hit survives.
+        let v1Hit = try await cache.wrap(
+            operationId: "getPage",
+            keyParams: ["pageId": "home"],
+            ttlSeconds: nil,
+            bypass: false,
+            sessionScoped: true
+        ) { "v\(await counter.next())" }
+        XCTAssertEqual(v1Hit, "v1")
+        let checksAfterHit = await gate.checks
+        XCTAssertEqual(checksAfterHit, 1)
+
+        // Rotated snapshot: cache clears and refetches v2.
+        await gate.setRotated("snap2")
+        let v2 = try await cache.wrap(
+            operationId: "getPage",
+            keyParams: ["pageId": "home"],
+            ttlSeconds: nil,
+            bypass: false,
+            sessionScoped: true
+        ) { "v\(await counter.next())" }
+        XCTAssertEqual(v2, "v2")
+        let checksAfterRotation = await gate.checks
+        XCTAssertEqual(checksAfterRotation, 2)
+
+        // Non-session-scoped calls never trigger ensureSessionFresh.
+        _ = try await cache.wrap(
+            operationId: "getProfiles",
+            keyParams: [:],
+            ttlSeconds: nil,
+            bypass: false,
+            sessionScoped: false
+        ) { "p\(await counter.next())" }
+        _ = try await cache.wrap(
+            operationId: "getProfiles",
+            keyParams: [:],
+            ttlSeconds: nil,
+            bypass: false,
+            sessionScoped: false
+        ) { "p\(await counter.next())" }
+        let checksAfterNonSession = await gate.checks
+        XCTAssertEqual(checksAfterNonSession, 2)
+    }
+
+    func testSessionScopedCacheDetectsUncachedRotationRefusesNilScopePropagatesErrorAndSkipsOnBypass() async throws {
+        struct NetworkDownError: Error {}
+        actor State {
+            var activeProfile: String? = "profileA"
+            var activeSnapshot: String? = "snap1"
+            var shouldThrow = false
+            var checks = 0
+            func check() throws -> String? {
+                checks += 1
+                if shouldThrow { throw NetworkDownError() }
+                return activeProfile != nil ? activeSnapshot : nil
+            }
+            func setProfile(_ p: String?) { activeProfile = p }
+            func setSnapshot(_ s: String?) { activeSnapshot = s }
+            func setThrow(_ flag: Bool) { shouldThrow = flag }
+        }
+        let state = State()
+        let cache = _DiscovrCache(
+            retryScope: { await state.activeProfile },
+            ensureSessionFresh: { try await state.check() },
+            currentSnapshot: { await state.activeSnapshot }
+        )
+        let counter = Counter()
+
+        // Miss stores v1 tagged with snap1.
+        let v1 = try await cache.wrap(
+            operationId: "getPage",
+            keyParams: ["pageId": "home"],
+            ttlSeconds: nil,
+            bypass: false,
+            sessionScoped: true
+        ) { "v\(await counter.next())" }
+        XCTAssertEqual(v1, "v1")
+        let checks0 = await state.checks
+        XCTAssertEqual(checks0, 0)
+
+        // Uncached rotation to snap2 is detected synchronously without clearForSnapshot().
+        await state.setSnapshot("snap2")
+        let v2 = try await cache.wrap(
+            operationId: "getPage",
+            keyParams: ["pageId": "home"],
+            ttlSeconds: nil,
+            bypass: false,
+            sessionScoped: true
+        ) { "v\(await counter.next())" }
+        XCTAssertEqual(v2, "v2")
+        let checks1 = await state.checks
+        XCTAssertEqual(checks1, 1)
+
+        // Same snapshot hits cache.
+        let v2Hit = try await cache.wrap(
+            operationId: "getPage",
+            keyParams: ["pageId": "home"],
+            ttlSeconds: nil,
+            bypass: false,
+            sessionScoped: true
+        ) { "v\(await counter.next())" }
+        XCTAssertEqual(v2Hit, "v2")
+        let checks2 = await state.checks
+        XCTAssertEqual(checks2, 2)
+
+        // bypass=true skips ensureSessionFresh.
+        let v3 = try await cache.wrap(
+            operationId: "getPage",
+            keyParams: ["pageId": "home"],
+            ttlSeconds: nil,
+            bypass: true,
+            sessionScoped: true
+        ) { "v\(await counter.next())" }
+        XCTAssertEqual(v3, "v3")
+        let checksAfterBypass = await state.checks
+        XCTAssertEqual(checksAfterBypass, 2)
+
+        // Error from ensureSessionFresh propagates instead of returning stale cache.
+        await state.setThrow(true)
+        do {
+            _ = try await cache.wrap(
+                operationId: "getPage",
+                keyParams: ["pageId": "home"],
+                ttlSeconds: nil,
+                bypass: false,
+                sessionScoped: true
+            ) { "v\(await counter.next())" }
+            XCTFail("Expected NetworkDownError")
+        } catch is NetworkDownError {
+            // expected
+        }
+        await state.setThrow(false)
+
+        // When retryScope is nil (profile cleared), cached entry is never served.
+        await state.setProfile(nil)
+        let v4 = try await cache.wrap(
+            operationId: "getPage",
+            keyParams: ["pageId": "home"],
+            ttlSeconds: nil,
+            bypass: false,
+            sessionScoped: true
+        ) { "v\(await counter.next())" }
+        XCTAssertEqual(v4, "v4")
+    }
 }

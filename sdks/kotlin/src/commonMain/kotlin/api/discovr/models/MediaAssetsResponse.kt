@@ -15,19 +15,19 @@
 
 package api.discovr.models
 
-import api.discovr.models.MediaAssetsTrailer
+import api.discovr.models.MediaVideo
 
 import kotlinx.serialization.*
 import kotlinx.serialization.descriptors.*
 import kotlinx.serialization.encoding.*
 
 /**
- * Best-available poster, backdrop, logo, and trailer for a title — one resolved URL per asset type.
+ * Best-available poster, backdrop and logo for a title (one resolved image per type), and its videos.
  *
  * @param poster Best poster image URLs keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`), or null if no poster is available.
  * @param backdrop Best backdrop image URLs keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`), or null if no backdrop is available.
  * @param logo Best title logo (English preferred) URLs keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`), or null if no logo is available.
- * @param trailer 
+ * @param videos The title's videos, in the catalogue's order (at most 20). Empty when it has none. The order isn't a ranking: pick the one you want by `type`, `official`, `iso_639_1` or `published_at`. 
  */
 @Serializable
 
@@ -42,7 +42,8 @@ data class MediaAssetsResponse (
     /* Best title logo (English preferred) URLs keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`), or null if no logo is available. */
     @SerialName(value = "logo") val logo: kotlin.collections.Map<kotlin.String, kotlin.String>? = null,
 
-    @SerialName(value = "trailer") val trailer: MediaAssetsTrailer? = null
+    /* The title's videos, in the catalogue's order (at most 20). Empty when it has none. The order isn't a ranking: pick the one you want by `type`, `official`, `iso_639_1` or `published_at`.  */
+    @SerialName(value = "videos") val videos: kotlin.collections.List<MediaVideo>? = null
 
 ) {
 

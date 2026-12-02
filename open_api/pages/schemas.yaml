@@ -255,11 +255,12 @@ MediaItem:
         w185: "https://cdn.example.com/w185/wwemzKWzjKYJFfCeiB57q3r4Bcm.png"
         w500: "https://cdn.example.com/w500/wwemzKWzjKYJFfCeiB57q3r4Bcm.png"
         original: "https://cdn.example.com/original/wwemzKWzjKYJFfCeiB57q3r4Bcm.png"
-    trailer:
-      anyOf:
-        - $ref: "#/MediaItemTrailer"
-        - type: "null"
-      description: The best trailer for the title, picked the same way as `getMediaAssets`. `null` when it has none. Added to row items when they are served; absent under the same conditions as `logo_path`.
+    videos:
+      type: array
+      maxItems: 20
+      items:
+        $ref: "../media/schemas.yaml#/MediaVideo"
+      description: The title's videos, as `getMediaAssets` returns them. Added to row and hero items when they are served, and absent only if the catalogue couldn't be reached for that title.
     runtime:
       type: integer
       description: Running time in minutes. Movies only, and absent when the catalogue has none. Added to row items when they are served.
@@ -280,23 +281,6 @@ MediaItem:
 
         A bare `id` always works; `ref` is never required.
       example: "MV_550@Lw2rC9sYh5TaB8kF"
-  additionalProperties: false
-
-MediaItemTrailer:
-  type: object
-  description: The best trailer or clip for a title.
-  required:
-    - key
-    - url
-  properties:
-    key:
-      type: string
-      description: YouTube video identifier.
-      example: "6ZfuNTqbHE8"
-    url:
-      type: string
-      description: Full YouTube watch URL.
-      example: "https://www.youtube.com/watch?v=6ZfuNTqbHE8"
   additionalProperties: false
 
 NavigationItem:
@@ -431,4 +415,30 @@ GetRowItemsResponse:
     nextPageToken:
       type: string
       description: Opaque token to fetch the next page of results
+  additionalProperties: false
+
+GenrePagesResponse:
+  type: object
+  description: Ordered list of genre navigation pages for a media type.
+  required:
+    - items
+  properties:
+    items:
+      type: array
+      items:
+        $ref: "#/NavigationItem"
+      description: Genre navigation tiles in stable order, each carrying a permanent `page_id`.
+  additionalProperties: false
+
+ProviderPagesResponse:
+  type: object
+  description: Ordered list of streaming-service pages for the account's saved providers.
+  required:
+    - items
+  properties:
+    items:
+      type: array
+      items:
+        $ref: "#/ProviderItem"
+      description: Provider tiles in the account's saved order, each carrying a permanent `page_id`.
   additionalProperties: false

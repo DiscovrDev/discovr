@@ -447,4 +447,89 @@ class DiscovrCacheTest {
         assertEquals("v2", cache.wrap("getPage", mapOf("pageId" to "home"), null, false, fetcher))
         assertEquals(2, calls)
     }
+
+    @Test
+    fun sessionScopedCacheHit_verifiesSessionLivenessAndRefetchesWhenSnapshotRotates() = runTest {
+        var checkCalls = 0
+        var rotatedSnapshot: String? = null
+        val cache = _DiscovrCache(ensureSessionFresh = {
+            checkCalls++
+            rotatedSnapshot
+        })
+        var fetchCalls = 0
+        val fetcher: suspend () -> String = { fetchCalls++; "v$fetchCalls" }
+
+        // Initial miss stores v1 (ensureSessionFresh not called on cache miss).
+        assertEquals("v1", cache.wrap("getPage", mapOf("pageId" to "home"), null, false, sessionScoped = true, fetcher = fetcher))
+        assertEquals(1, fetchCalls)
+        assertEquals(0, checkCalls)
+
+        // Same snapshot: session check returns null, cached value survives.
+        assertEquals("v1", cache.wrap("getPage", mapOf("pageId" to "home"), null, false, sessionScoped = true, fetcher = fetcher))
+        assertEquals(1, fetchCalls)
+        assertEquals(1, checkCalls)
+
+        // Snapshot rotated: session check returns snap2, cache clears and refetches v2.
+        rotatedSnapshot = "snap2"
+        assertEquals("v2", cache.wrap("getPage", mapOf("pageId" to "home"), null, false, sessionScoped = true, fetcher = fetcher))
+        assertEquals(2, fetchCalls)
+        assertEquals(2, checkCalls)
+
+        // Non-session-scoped calls (e.g. identity/public) never invoke ensureSessionFresh.
+        val beforeNonSession = checkCalls
+        assertEquals("v3", cache.wrap("getProfiles", emptyMap(), null, false, sessionScoped = false, fetcher = fetcher))
+        assertEquals("v3", cache.wrap("getProfiles", emptyMap(), null, false, sessionScoped = false, fetcher = fetcher))
+        assertEquals(beforeNonSession, checkCalls)
+    }
+
+    @Test
+    fun sessionScopedCache_detectsUncachedRotationRefusesNullScopePropagatesErrorAndSkipsOnBypass() = runTest {
+        var activeProfile: String? = "profileA"
+        var activeSnapshot: String? = "snap1"
+        var shouldThrow = false
+        var checkCalls = 0
+        val cache = _DiscovrCache(
+            retryScope = { activeProfile },
+            ensureSessionFresh = {
+                checkCalls++
+                if (shouldThrow) throw IllegalStateException("network down")
+                if (activeProfile != null) activeSnapshot else null
+            },
+            currentSnapshot = { activeSnapshot },
+        )
+        var fetchCalls = 0
+        val fetcher: suspend () -> String = { fetchCalls++; "v$fetchCalls" }
+
+        // Miss stores v1 tagged with snap1.
+        assertEquals("v1", cache.wrap("getPage", mapOf("pageId" to "home"), null, false, sessionScoped = true, fetcher = fetcher))
+        assertEquals(0, checkCalls)
+
+        // Uncached rotation to snap2 is detected synchronously without clearForSnapshot().
+        activeSnapshot = "snap2"
+        assertEquals("v2", cache.wrap("getPage", mapOf("pageId" to "home"), null, false, sessionScoped = true, fetcher = fetcher))
+        assertEquals(2, fetchCalls)
+        assertEquals(1, checkCalls)
+
+        // Same snapshot hits cache.
+        assertEquals("v2", cache.wrap("getPage", mapOf("pageId" to "home"), null, false, sessionScoped = true, fetcher = fetcher))
+        assertEquals(2, fetchCalls)
+        assertEquals(2, checkCalls)
+
+        // bypass=true skips ensureSessionFresh.
+        assertEquals("v3", cache.wrap("getPage", mapOf("pageId" to "home"), null, true, sessionScoped = true, fetcher = fetcher))
+        assertEquals(3, fetchCalls)
+        assertEquals(2, checkCalls)
+
+        // Error from ensureSessionFresh propagates instead of returning stale cache.
+        shouldThrow = true
+        assertFailsWith<IllegalStateException> {
+            cache.wrap("getPage", mapOf("pageId" to "home"), null, false, sessionScoped = true, fetcher = fetcher)
+        }
+        shouldThrow = false
+
+        // When retryScope is null (profile cleared), cached entry is never served.
+        activeProfile = null
+        assertEquals("v4", cache.wrap("getPage", mapOf("pageId" to "home"), null, false, sessionScoped = true, fetcher = fetcher))
+        assertEquals(4, fetchCalls)
+    }
 }

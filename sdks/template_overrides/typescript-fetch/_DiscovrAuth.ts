@@ -291,7 +291,7 @@ export class _DiscovrAuth {
 	private readonly demoMode: boolean;
 	private readonly demoSessionTtlMs: number;
 	private readonly demoRefreshTtlMs: number | undefined;
-	private readonly rememberProfile: boolean;
+	private rememberProfile: boolean;
 	private readonly loopGuard: _RequestLoopGuard;
 	/** De-dupes concurrent demo sign-ins so a burst of calls provisions one sandbox, not N. */
 	private demoSignInInFlight: Promise<SignInResult> | null = null;
@@ -318,6 +318,8 @@ export class _DiscovrAuth {
 	private readonly snapshotListeners: Array<(changed: boolean) => void> = [];
 	private storageListener?: (event: StorageEvent) => void;
 	private mintInFlight: Promise<string> | null = null;
+	/** Monotonic epoch bumped on profile/session resets so superseded mints never apply. */
+	private sessionEpoch = 0;
 	private activeDeviceCodePoll: (() => void) | null = null;
 	/** Stand-in for the stored device id when storage is unavailable; see {@link deviceIdField}. */
 	private memoryDeviceId: string | null = null;
@@ -410,7 +412,12 @@ export class _DiscovrAuth {
 		// Resolves the credential (provisioning a demo sandbox first if the client
 		// is in demo mode and has none), so this works identically either way.
 		await this.requireRefreshToken();
+		const epoch = ++this.sessionEpoch;
+		this.mintInFlight = null;
 		const minted = await this.mintSessionToken(profileId);
+		if (this.sessionEpoch !== epoch) {
+			throw this.isSignedIn() ? new NoProfileSelectedError() : new NotSignedInError();
+		}
 		this.activeProfileId = profileId;
 		this.setSessionToken(minted.sessionToken, minted.expiresAt, minted.snapshotId);
 		this.persist();
@@ -428,6 +435,92 @@ export class _DiscovrAuth {
 	/** True if a refresh token is held (regardless of profile selection). */
 	public isSignedIn(): boolean {
 		return this.refreshToken !== null;
+	}
+
+	/** Whether the active profile is persisted between launches. */
+	public getRememberProfile(): boolean {
+		return this.rememberProfile;
+	}
+
+	/**
+	 * Toggle whether the active profile is persisted between launches and
+	 * immediately update stored credentials.
+	 */
+	public setRememberProfile(enabled: boolean): void {
+		this.rememberProfile = enabled;
+		this.persist();
+	}
+
+	/**
+	 * Clear the active profile and session token without signing out.
+	 * Keeps the long-lived refresh token intact so the viewer can pick a
+	 * profile again without re-authenticating.
+	 */
+	public clearProfile(): void {
+		this.sessionEpoch++;
+		this.mintInFlight = null;
+		const hadState =
+			this.activeProfileId !== null ||
+			this.sessionToken !== null ||
+			this.sessionExpiresAt !== null ||
+			this.snapshotId !== null;
+		this.activeProfileId = null;
+		this.sessionToken = null;
+		this.sessionExpiresAt = null;
+		this.snapshotId = null;
+		this.persist();
+		if (!hadState) return;
+		this.emit();
+		this.emitSession();
+	}
+
+	/**
+	 * Internal: verify session liveness for cache hits (fast no-op while fresh;
+	 * renews when expired) and return the active `snapshotId`, or `null` when
+	 * signed out or no profile is selected.
+	 */
+	public async _ensureFreshSnapshot(): Promise<string | null> {
+		if (!this.isSignedIn() || !this.activeProfileId) return null;
+		if (this.hasFreshSessionToken()) return this.snapshotId;
+		const beforeEpoch = this.sessionEpoch;
+		try {
+			await this.ensureSessionToken();
+		} catch (err) {
+			if (this.sessionEpoch !== beforeEpoch && this.isSignedIn()) return null;
+			throw err;
+		}
+		if (this.sessionEpoch !== beforeEpoch) return null;
+		return this.snapshotId;
+	}
+
+	/**
+	 * Internal: renew an expired session token if a profile is active.
+	 * Returns the new `snapshotId` when recommendations rotated, or `null`
+	 * when no profile is active, the session is still fresh, or the renewal
+	 * carried the same snapshot forward.
+	 */
+	public async _refreshSessionIfExpired(): Promise<string | null> {
+		if (!this.isSignedIn() || !this.activeProfileId) return null;
+		if (this.hasFreshSessionToken()) return null;
+		const before = this.snapshotId;
+		const beforeEpoch = this.sessionEpoch;
+		try {
+			await this.ensureSessionToken();
+		} catch (err) {
+			if (this.sessionEpoch !== beforeEpoch && this.isSignedIn()) return null;
+			throw err;
+		}
+		if (this.sessionEpoch !== beforeEpoch) return null;
+		const after = this.snapshotId;
+		return after !== before ? after : null;
+	}
+
+	/**
+	 * Renew an expired session token proactively (e.g. on foreground resume).
+	 * Returns `true` if recommendations turned over, `false` otherwise.
+	 */
+	public async refreshSession(): Promise<boolean> {
+		return (await this._refreshSessionIfExpired()) !== null;
 	}
 
 	/**
@@ -559,11 +652,14 @@ export class _DiscovrAuth {
 	 * `"user"`; the recovery paths call it with the reason the credential was lost.
 	 */
 	private async endSession(reason: SignOutReason): Promise<void> {
+		this.sessionEpoch++;
+		this.mintInFlight = null;
 		const refreshToken = this.refreshToken;
 		this.refreshToken = null;
 		this.sessionToken = null;
 		this.sessionExpiresAt = null;
 		this.activeProfileId = null;
+		this.snapshotId = null;
 		this.demoSession = false;
 		this.signOutReason = reason;
 		this.demoProvisioningSuspended = true;
@@ -880,10 +976,13 @@ export class _DiscovrAuth {
 
 				// A sandbox is a different account from whatever came before it, so
 				// any prior session/profile state must not carry over.
+				this.sessionEpoch++;
+				this.mintInFlight = null;
 				this.refreshToken = refreshToken;
 				this.sessionToken = null;
 				this.sessionExpiresAt = null;
 				this.activeProfileId = null;
+				this.snapshotId = null;
 				this.demoSession = true;
 				this.demoProvisioningSuspended = false;
 				this.persist();
@@ -1046,10 +1145,13 @@ export class _DiscovrAuth {
 	// ── Internals ────────────────────────────────────────────────────────
 
 	private acceptRefreshToken(token: string): void {
+		this.sessionEpoch++;
+		this.mintInFlight = null;
 		this.refreshToken = token;
 		this.sessionToken = null;
 		this.sessionExpiresAt = null;
 		this.activeProfileId = null;
+		this.snapshotId = null;
 		this.demoSession = this.demoMode;
 		this.demoProvisioningSuspended = false;
 		this.persist();
@@ -1072,24 +1174,31 @@ export class _DiscovrAuth {
 	}
 
 	private async ensureSessionToken(): Promise<string> {
-		if (!this.activeProfileId) {
+		const pid = this.activeProfileId;
+		if (!pid) {
 			throw new NoProfileSelectedError();
 		}
 		if (this.hasFreshSessionToken()) return this.sessionToken!;
 
 		// Dedup concurrent mint attempts
 		if (this.mintInFlight) return this.mintInFlight;
-		this.mintInFlight = (async () => {
+		const epoch = this.sessionEpoch;
+		let pending: Promise<string> | null = null;
+		pending = (async () => {
 			try {
-				const minted = await this.mintSessionToken(this.activeProfileId!);
+				const minted = await this.mintSessionToken(pid);
+				if (this.sessionEpoch !== epoch || this.activeProfileId !== pid) {
+					throw this.isSignedIn() ? new NoProfileSelectedError() : new NotSignedInError();
+				}
 				this.setSessionToken(minted.sessionToken, minted.expiresAt, minted.snapshotId);
 				this.persist();
 				return minted.sessionToken;
 			} finally {
-				this.mintInFlight = null;
+				if (this.mintInFlight === pending) this.mintInFlight = null;
 			}
 		})();
-		return this.mintInFlight;
+		this.mintInFlight = pending;
+		return pending;
 	}
 
 	private async mintSessionToken(profileId: string): Promise<SessionTokenResponse> {
@@ -1380,11 +1489,15 @@ export class _DiscovrAuth {
 			this.restore();
 
 			if (this.isSignedIn() !== wasSignedIn || this.activeProfileId !== previousProfileId) {
+				this.sessionEpoch++;
+				this.mintInFlight = null;
 				this.emit();
 			}
 			// Report a snapshot move so the other tab's cached page data is
-			// dropped, same as if this tab had rotated it itself.
-			this.emitSession(this.snapshotId !== previousSnapshotId);
+			// dropped, same as if this tab had rotated it itself. Never report
+			// a transition to `null` (clearProfile/signOut/rememberProfile=false)
+			// as a recommendation turnover.
+			this.emitSession(this.snapshotId !== null && this.snapshotId !== previousSnapshotId);
 		};
 		window.addEventListener("storage", this.storageListener);
 	}

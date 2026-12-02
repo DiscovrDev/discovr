@@ -7,10 +7,10 @@
 
 import Foundation
 
-/** Paginated list of items with live playback progress. */
+/** Paginated list of Continue Watching items (&#x60;in_progress&#x60; and &#x60;up_next&#x60;), ordered most recently updated first. */
 public struct PlaybackListResponse: Sendable, Codable, ParameterConvertible, Hashable {
 
-    /** Array of playback items. */
+    /** Array of Continue Watching items (`in_progress` and `up_next`), ordered by `updatedAt` descending. */
     public var items: [PlaybackItem]
     /** Whether there are more items available. */
     public var hasMore: Bool

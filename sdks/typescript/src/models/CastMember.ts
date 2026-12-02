@@ -42,7 +42,7 @@ export interface CastMember {
      * @type {{ [key: string]: string; }}
      * @memberof CastMember
      */
-    profilePath?: { [key: string]: string; };
+    profilePath?: { [key: string]: string; } | null;
 }
 
 /**

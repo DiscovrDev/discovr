@@ -30,7 +30,7 @@ private const val MAX_ENTRIES = 200
 /** Fetches that hang longer than this are treated as failed, freeing the key for retry. */
 private const val DEFAULT_TIMEOUT_MS = 30_000L
 
-private data class CacheEntry(val value: Any?, val expiresAt: Long?)
+private data class CacheEntry(val value: Any?, val expiresAt: Long?, val snapshotId: String? = null)
 
 /**
  * Thrown when a [_DiscovrCache.clear] (profile switch, sign-out, session
@@ -56,6 +56,20 @@ class _DiscovrCache(
      * `switchProfile`) occurred in between.
      */
     private val retryScope: (() -> String?)? = null,
+    /**
+     * Optional session-liveness guard called before serving a cached hit for a
+     * session-scoped operation (`sessionScoped = true`). Must be a fast no-op
+     * while the session token is fresh; when expired, renews the session token.
+     * Returns the active `snapshotId` (or rotated `snapshotId` when
+     * [currentSnapshot] is omitted), or `null` when unchanged / no active profile.
+     */
+    private val ensureSessionFresh: (suspend () -> String?)? = null,
+    /**
+     * Optional getter for the active recommendation `snapshotId` used to tag
+     * `sessionScoped` cache entries on commit so snapshot rotations performed
+     * by uncached calls are detected synchronously on subsequent cache hits.
+     */
+    private val currentSnapshot: (() -> String?)? = null,
 ) {
     private val mutex = Mutex()
     private val entries = LinkedHashMap<String, CacheEntry>()
@@ -104,6 +118,15 @@ class _DiscovrCache(
         ttlMs: Long?,
         bypass: Boolean,
         fetcher: suspend () -> T,
+    ): T = wrap(operationId, keyParams, ttlMs, bypass, sessionScoped = false, fetcher = fetcher)
+
+    suspend fun <T> wrap(
+        operationId: String,
+        keyParams: Map<String, Any?>,
+        ttlMs: Long?,
+        bypass: Boolean,
+        sessionScoped: Boolean,
+        fetcher: suspend () -> T,
     ): T {
         if (!enabled) return fetcher()
 
@@ -111,12 +134,12 @@ class _DiscovrCache(
         val startScope = retryScope?.invoke()
         val startNonRetryableGen = mutex.withLock { nonRetryableGeneration }
         return try {
-            wrapAttempt(key, ttlMs, bypass, fetcher)
+            wrapAttempt(key, ttlMs, bypass, sessionScoped, fetcher)
         } catch (e: DiscovrCacheStaleGenerationException) {
             val sameNonRetryableGen = mutex.withLock { nonRetryableGeneration == startNonRetryableGen }
             val currentScope = retryScope?.invoke()
             if (sameNonRetryableGen && startScope != null && currentScope == startScope) {
-                wrapAttempt(key, ttlMs, bypass, fetcher)
+                wrapAttempt(key, ttlMs, bypass, sessionScoped, fetcher)
             } else {
                 throw e
             }
@@ -128,16 +151,18 @@ class _DiscovrCache(
         key: String,
         ttlMs: Long?,
         bypass: Boolean,
+        sessionScoped: Boolean,
         fetcher: suspend () -> T,
     ): T {
-        val now = Clock.System.now().toEpochMilliseconds()
+        var now = Clock.System.now().toEpochMilliseconds()
 
         if (bypass) {
             val startGeneration = mutex.withLock { generation }
             val value = fetchWithTimeout(fetcher)
+            val entrySnapshot = if (sessionScoped) currentSnapshot?.invoke() else null
             val stillCurrent = mutex.withLock {
                 if (generation == startGeneration) {
-                    entries[key] = CacheEntry(value, ttlMs?.let { now + it })
+                    entries[key] = CacheEntry(value, ttlMs?.let { now + it }, entrySnapshot)
                     evictIfNeeded()
                     true
                 } else {
@@ -150,11 +175,33 @@ class _DiscovrCache(
             return value
         }
 
+        val scopeMissingBefore = sessionScoped && retryScope != null && retryScope.invoke() == null
+        var freshSnapshot: String? = null
+        if (!scopeMissingBefore && sessionScoped && ensureSessionFresh != null) {
+            val hitEntry = mutex.withLock {
+                val cached = entries[key]
+                if (cached != null && (cached.expiresAt == null || cached.expiresAt > now)) cached else null
+            }
+            if (hitEntry != null) {
+                val cachedSnapshotId = hitEntry.snapshotId
+                freshSnapshot = ensureSessionFresh.invoke()
+                if (freshSnapshot != null && (cachedSnapshotId == null || freshSnapshot != cachedSnapshotId)) {
+                    clearForSnapshot(freshSnapshot, retryable = true)
+                }
+                now = Clock.System.now().toEpochMilliseconds()
+            }
+        }
+
+        val scopeMissingAfter = sessionScoped && retryScope != null && retryScope.invoke() == null
         var startGeneration = 0
         val slot = mutex.withLock {
             startGeneration = generation
-            val cached = entries[key]
-            if (cached != null && (cached.expiresAt == null || cached.expiresAt > now)) {
+            val cached = if (scopeMissingBefore || scopeMissingAfter) null else entries[key]
+            if (
+                cached != null &&
+                (cached.expiresAt == null || cached.expiresAt > now) &&
+                (cached.snapshotId == null || freshSnapshot == null || cached.snapshotId == freshSnapshot)
+            ) {
                 return cached.value as T
             }
             val pending = inFlight[key]
@@ -173,9 +220,10 @@ class _DiscovrCache(
 
         return try {
             val value = fetchWithTimeout(fetcher)
+            val entrySnapshot = if (sessionScoped) currentSnapshot?.invoke() else null
             val stillCurrent = mutex.withLock {
                 if (generation == startGeneration) {
-                    entries[key] = CacheEntry(value, ttlMs?.let { now + it })
+                    entries[key] = CacheEntry(value, ttlMs?.let { now + it }, entrySnapshot)
                     evictIfNeeded()
                     true
                 } else {

@@ -9,11 +9,10 @@ private suspend fun sample(client: DiscovrClient, pageId: String) {
     try {
         client.getRows(pageId, nextPageToken = token)
     } catch (_: CursorExpiredError) {
-        // The recommendations turned over, so this token is done. The page ID is
-        // still good: reload the hero and the first rows, and replace what you
-        // were showing. Don't append them to the old list.
-        val page = client.getPage(pageId)
-        val rows = client.getRows(pageId)
+        // The recommendations turned over, so this token is done. Flag the
+        // page stale and offer a refresh control rather than swapping rows
+        // mid-scroll; when the user triggers it, reload with getPage + getRows.
+        markRecommendationsStale()
     }
     // docs:end
 }

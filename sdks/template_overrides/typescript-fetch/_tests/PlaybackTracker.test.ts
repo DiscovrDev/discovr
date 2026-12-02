@@ -443,6 +443,7 @@ describe("PlaybackTracker", () => {
 			id: "TV_1396",
 			ref: "TV_1396@cw",
 			mediaType: "tv",
+			status: "in_progress",
 			title: "Breaking Bad",
 			posterPath: {},
 			backdropPath: {},

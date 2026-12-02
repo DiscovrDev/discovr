@@ -1,0 +1,86 @@
+---
+title: "getMediaSegments()"
+description: "Get skip segments"
+---
+
+Returns timestamped skip markers (intro, recap, outro/credits, preview, and post-credits) for a TV episode or movie so your player can offer Skip buttons or trigger Next Episode prompts.
+
+For TV shows (`TV_&lt;id&gt;`), both `season` and `episode` are required. For movies (`MV_&lt;id&gt;`), omit both.
+
+An empty `segments` array is a normal response when no markers are available for a title — hide skip controls rather than treating it as an error. Passing `durationMs` when your player knows the media duration improves timestamp accuracy across different cuts or releases.
+
+**Auth tier:** session — send your session token in `Authorization: Bearer`.
+
+## Parameters
+
+| Name       | Type      | Required | Description                                                                                                                                                                                                                                                                                          |
+| ---------- | --------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| mediaId    | `string`  | Yes      | The unique identifier of the media item. Use `MV_&lt;id&gt;` for movies or `TV_&lt;id&gt;` for TV shows (e.g., `MV_533535`, `TV_1396`). Also accepts an item's `ref` in place of the id. Prefer the `ref` when you have one — it resolves to the same title and sharpens the user's recommendations. |
+| season     | `integer` | No       | Season number (0 for specials). Required for TV shows (`TV_*`); omit for movies (`MV_*`).                                                                                                                                                                                                            |
+| episode    | `integer` | No       | Episode number within the season (starting at 1). Required for TV shows (`TV_*`); omit for movies (`MV_*`).                                                                                                                                                                                          |
+| durationMs | `integer` | No       | Optional media duration in milliseconds as reported by the player, used to improve timestamp alignment across different cuts or releases.                                                                                                                                                            |
+
+## Returns
+
+[`SkipSegmentsResponse`](/sdk-reference/types/media#skipsegmentsresponse) — Skip segments returned successfully.
+
+<AccordionGroup>
+<Accordion title="View response structure">
+```json
+{
+  "media_id": "string",
+  "season": 1,
+  "episode": 2,
+  "segments": [
+{
+  "type": "intro" /* SkipSegmentType: "intro", "recap", "outro", "preview", "post_credits" */,
+  "start_ms": 82000,
+  "end_ms": 145000
+}
+]
+}
+```
+</Accordion>
+</AccordionGroup>
+
+## Example
+
+<CodeGroup>
+
+```typescript TypeScript
+import { DiscovrClient } from "discovr";
+import type { SkipSegmentsResponse } from "discovr";
+
+const discovr = new DiscovrClient("your-client-id");
+
+// After sign-in and profile selection …
+const response: SkipSegmentsResponse = await discovr.getMediaSegments("example", {
+	season: 1,
+	episode: 2,
+	durationMs: 2880000,
+});
+console.log(response);
+```
+
+```kotlin Kotlin
+import api.discovr.DiscovrClient
+import api.discovr.models.SkipSegmentsResponse
+
+// Construct DiscovrClient with your AuthStorage implementation (see SDK README).
+suspend fun example(client: DiscovrClient) {
+    val response: SkipSegmentsResponse = client.getMediaSegments(mediaId = "example", season = 1, episode = 2, durationMs = 2880000)
+    println(response)
+}
+```
+
+```swift Swift
+import Discovr
+
+let client = DiscovrClient(clientId: "your-client-id")
+// Response / argument types:
+// SkipSegmentsResponse
+let response: SkipSegmentsResponse = try await client.getMediaSegments(mediaId: "example", season: 1, episode: 2, durationMs: 2880000)
+print(response)
+```
+
+</CodeGroup>

@@ -53,6 +53,16 @@ TitleListItem:
         w185: "https://cdn.example.com/w185/kqjL17yufvn9OVLyXYpvtyrFfak.jpg"
         w500: "https://cdn.example.com/w500/kqjL17yufvn9OVLyXYpvtyrFfak.jpg"
         original: "https://cdn.example.com/original/kqjL17yufvn9OVLyXYpvtyrFfak.jpg"
+    logo_path:
+      type: [object, "null"]
+      description: Title logo image URLs (English preferred) keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`). `null` when the title has no logo, or the catalogue couldn't be reached.
+      additionalProperties:
+        type: string
+        format: uri
+      example:
+        w185: "https://cdn.example.com/w185/wwemzKWzjKYJFfCeiB57q3r4Bcm.png"
+        w500: "https://cdn.example.com/w500/wwemzKWzjKYJFfCeiB57q3r4Bcm.png"
+        original: "https://cdn.example.com/original/wwemzKWzjKYJFfCeiB57q3r4Bcm.png"
     rating:
       anyOf:
         - $ref: "../schemas.yaml#/Rating"
@@ -116,11 +126,12 @@ TitleListResponse:
 
 # Playback List Item (Continue Watching)
 PlaybackItem:
-  description: "A media item with live playback progress. `progress` is 0–100."
+  description: 'A Continue Watching item — either mid-watch (`status: "in_progress"`, `progress` 0–100) or the next aired TV episode queued after finishing an episode (`status: "up_next"`, `progress: 0`).'
   type: object
   required:
     - id
     - mediaType
+    - status
     - title
     - poster_path
     - backdrop_path
@@ -142,6 +153,8 @@ PlaybackItem:
       enum: [movie, tv]
       description: The type of media.
       example: "movie"
+    status:
+      $ref: "../schemas.yaml#/PlaybackStatus"
     title:
       type: string
       description: The title of the media.
@@ -166,6 +179,16 @@ PlaybackItem:
         w185: "https://cdn.example.com/w185/kqjL17yufvn9OVLyXYpvtyrFfak.jpg"
         w500: "https://cdn.example.com/w500/kqjL17yufvn9OVLyXYpvtyrFfak.jpg"
         original: "https://cdn.example.com/original/kqjL17yufvn9OVLyXYpvtyrFfak.jpg"
+    logo_path:
+      type: [object, "null"]
+      description: Title logo image URLs (English preferred) keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`). `null` when the title has no logo, or the catalogue couldn't be reached.
+      additionalProperties:
+        type: string
+        format: uri
+      example:
+        w185: "https://cdn.example.com/w185/wwemzKWzjKYJFfCeiB57q3r4Bcm.png"
+        w500: "https://cdn.example.com/w500/wwemzKWzjKYJFfCeiB57q3r4Bcm.png"
+        original: "https://cdn.example.com/original/wwemzKWzjKYJFfCeiB57q3r4Bcm.png"
     episode_image:
       type: [object, "null"]
       description: Episode still image URLs keyed by width bucket. Only present for episode-level playback items.
@@ -206,11 +229,16 @@ PlaybackItem:
       format: date-time
       description: ISO 8601 timestamp indicating when the item was first added to Continue Watching.
       example: "2023-01-01T00:00:00.000Z"
+    reason:
+      type: string
+      description: |
+        Present on `up_next` items to explain why the episode is queued — for example `"next_episode"` (next episode in the same season) or `"next_season"` (first episode of the next season). Treat this as an open string and tolerate unknown future values.
+      example: "next_episode"
   additionalProperties: false
 
 # Playback List Response
 PlaybackListResponse:
-  description: Paginated list of items with live playback progress.
+  description: Paginated list of Continue Watching items (`in_progress` and `up_next`), ordered most recently updated first.
   type: object
   required:
     - items
@@ -218,7 +246,7 @@ PlaybackListResponse:
   properties:
     items:
       type: array
-      description: Array of playback items.
+      description: Array of Continue Watching items (`in_progress` and `up_next`), ordered by `updatedAt` descending.
       items:
         $ref: "#/PlaybackItem"
     hasMore:

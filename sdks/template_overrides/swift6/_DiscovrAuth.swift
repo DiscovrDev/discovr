@@ -217,6 +217,7 @@ public extension ErrorResponse {
 internal actor _DiscovrAuth {
     private let clientID: String
     private let config: AuthConfig
+    private var rememberProfileEnabled: Bool
 
     private var refreshToken: String?
     private var sessionToken: String?
@@ -237,7 +238,11 @@ internal actor _DiscovrAuth {
     /// this, so a routine credential renewal no longer discards good page data.
     private var snapshotContinuations: [UUID: AsyncStream<Void>.Continuation] = [:]
     private var mintTask: Task<String, Error>?
+    private var mintTaskEpoch = 0
+    /// Monotonic epoch bumped on profile/session resets so superseded mints never apply.
+    private var sessionEpoch = 0
     private var activeDeviceCodeTask: Task<Void, Error>?
+    private let urlSession: URLSession
 
     private let loopGuard: _RequestLoopGuard
 
@@ -247,9 +252,11 @@ internal actor _DiscovrAuth {
     private var stateContinuations: [UUID: AsyncStream<AuthState>.Continuation] = [:]
     private var sessionContinuations: [UUID: AsyncStream<SessionState>.Continuation] = [:]
 
-    internal init(clientID: String, config: AuthConfig = AuthConfig()) {
+    internal init(clientID: String, config: AuthConfig = AuthConfig(), urlSession: URLSession? = nil) {
         self.clientID = clientID
         self.config = config
+        self.rememberProfileEnabled = config.rememberProfile
+        self.urlSession = urlSession ?? Self.urlSession
         self.loopGuard = _RequestLoopGuard(config: config.loopGuard)
         // restore() is called explicitly by DiscovrClient.init after the
         // actor is fully constructed — this avoids the fire-and-forget Task
@@ -276,6 +283,16 @@ internal actor _DiscovrAuth {
     }()
 
     public var isSignedIn: Bool { refreshToken != nil }
+
+    /// Whether the active profile is persisted across launches.
+    public var rememberProfile: Bool { rememberProfileEnabled }
+
+    /// Toggle whether the active profile is persisted across launches and
+    /// immediately update stored credentials.
+    public func setRememberProfile(_ enabled: Bool) {
+        rememberProfileEnabled = enabled
+        persist()
+    }
 
     /// True if a profile is selected and a **live** session token is held — a
     /// session token exists and is not within ``sessionRefreshBufferSec`` of
@@ -329,7 +346,13 @@ internal actor _DiscovrAuth {
         // client is in demo mode and has none), so this works identically
         // either way.
         _ = try await identityBearer()
+        sessionEpoch += 1
+        let epoch = sessionEpoch
+        mintTask = nil
         let minted = try await mintSessionToken(profileId: profileId)
+        guard sessionEpoch == epoch else {
+            throw isSignedIn ? AuthError.noProfileSelected : AuthError.notSignedIn
+        }
         activeProfileId = profileId
         // Through `applySession`, not by hand: it is the only place that stores
         // the minted `snapshotId` and notifies snapshot listeners. Setting the
@@ -346,6 +369,66 @@ internal actor _DiscovrAuth {
         try await selectProfile(profileId)
     }
 
+    /// Clear the active profile and session token without signing out.
+    /// Keeps the long-lived refresh token intact so the viewer can pick a
+    /// profile again without re-authenticating.
+    public func clearProfile() {
+        sessionEpoch += 1
+        mintTask = nil
+        let hadState = activeProfileId != nil || sessionToken != nil || sessionExpiresAt != nil || snapshotId != nil
+        activeProfileId = nil
+        sessionToken = nil
+        sessionExpiresAt = nil
+        snapshotId = nil
+        persist()
+        guard hadState else { return }
+        emit()
+        emitSession()
+    }
+
+    /// Internal: verify session liveness for cache hits (fast no-op while fresh;
+    /// renews when expired) and return the active `snapshotId`, or `nil` when
+    /// signed out or no profile is selected.
+    internal func ensureFreshSnapshot() async throws -> String? {
+        guard isSignedIn, activeProfileId != nil else { return nil }
+        if hasFreshSessionToken() { return snapshotId }
+        let beforeEpoch = sessionEpoch
+        do {
+            _ = try await ensureSessionToken()
+        } catch {
+            if sessionEpoch != beforeEpoch && isSignedIn { return nil }
+            throw error
+        }
+        guard sessionEpoch == beforeEpoch else { return nil }
+        return snapshotId
+    }
+
+    /// Check whether the active profile's session has expired and, if so,
+    /// renew it now. Returns the new `snapshotId` when recommendations rotated
+    /// (or `nil` when no profile is active, the session is still fresh, or the
+    /// renewal carried the same snapshot forward).
+    internal func refreshSessionIfExpired() async throws -> String? {
+        guard isSignedIn, activeProfileId != nil else { return nil }
+        if hasFreshSessionToken() { return nil }
+        let before = snapshotId
+        let beforeEpoch = sessionEpoch
+        do {
+            _ = try await ensureSessionToken()
+        } catch {
+            if sessionEpoch != beforeEpoch && isSignedIn { return nil }
+            throw error
+        }
+        guard sessionEpoch == beforeEpoch else { return nil }
+        let after = snapshotId
+        return after != before ? after : nil
+    }
+
+    /// Renew an expired session token proactively (e.g. on foreground resume).
+    /// Returns `true` if recommendations turned over, `false` otherwise.
+    public func refreshSession() async throws -> Bool {
+        return try await refreshSessionIfExpired() != nil
+    }
+
     /// Revoke the refresh token server-side and clear Keychain state.
     public func signOut() async {
         await endSession(.user)
@@ -360,8 +443,10 @@ internal actor _DiscovrAuth {
     /// The one place local auth state is torn down. ``signOut()`` calls it for
     /// `.user`; the recovery paths call it with the reason the credential was lost.
     private func endSession(_ reason: SignOutReason) async {
+        sessionEpoch += 1
+        mintTask = nil
         let rt = refreshToken
-        refreshToken = nil; sessionToken = nil; sessionExpiresAt = nil; activeProfileId = nil
+        refreshToken = nil; sessionToken = nil; sessionExpiresAt = nil; activeProfileId = nil; snapshotId = nil
         demoSession = false
         signOutReason = reason
         demoProvisioningSuspended = true
@@ -987,7 +1072,9 @@ internal actor _DiscovrAuth {
     }
 
     internal func acceptRefreshToken(_ rt: String, demo: Bool? = nil) {
-        refreshToken = rt; sessionToken = nil; sessionExpiresAt = nil; activeProfileId = nil
+        sessionEpoch += 1
+        mintTask = nil
+        refreshToken = rt; sessionToken = nil; sessionExpiresAt = nil; activeProfileId = nil; snapshotId = nil
         demoSession = demo ?? config.demoMode
         demoProvisioningSuspended = false
         persist()
@@ -1001,9 +1088,16 @@ internal actor _DiscovrAuth {
         }
         if let pending = mintTask { return try await pending.value }
 
+        let epoch = sessionEpoch
+        mintTaskEpoch = epoch
         let task = Task<String, Error> {
-            defer { mintTask = nil }
+            defer {
+                if mintTaskEpoch == epoch { mintTask = nil }
+            }
             let minted = try await mintSessionToken(profileId: pid)
+            guard sessionEpoch == epoch && activeProfileId == pid else {
+                throw isSignedIn ? AuthError.noProfileSelected : AuthError.notSignedIn
+            }
             applySession(minted)
             return minted.sessionToken
         }
@@ -1059,7 +1153,7 @@ internal actor _DiscovrAuth {
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
             req.httpBody = try JSONSerialization.data(withJSONObject: body)
         }
-        let (data, response) = try await Self.urlSession.data(for: req)
+        let (data, response) = try await self.urlSession.data(for: req)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else {
             // Identity-tier calls carry their own limit, so a rate-limited sign-in
@@ -1204,7 +1298,7 @@ internal actor _DiscovrAuth {
         demoSession = refreshToken != nil && keychainGet(key("demo_session")) == "true"
         // Without rememberProfile only the credential comes back: whatever profile
         // an earlier run stored is not this run's to resume.
-        if config.rememberProfile {
+        if rememberProfileEnabled {
             sessionToken = keychainGet(key("session_token"))
             sessionExpiresAt = keychainGet(key("session_expires_at")).flatMap { Int($0) }
             activeProfileId = keychainGet(key("active_profile_id"))
@@ -1225,7 +1319,7 @@ internal actor _DiscovrAuth {
         // Without rememberProfile only the credential is stored. The profile keys
         // are cleared rather than skipped, so a profile stored by an earlier build,
         // or an earlier setting, goes on the next write.
-        let remember = config.rememberProfile
+        let remember = rememberProfileEnabled
         keychainSet(key("session_token"), remember ? sessionToken : nil)
         keychainSet(key("session_expires_at"), remember ? sessionExpiresAt.map(String.init) : nil)
         keychainSet(key("active_profile_id"), remember ? activeProfileId : nil)

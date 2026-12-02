@@ -16,7 +16,7 @@
 package api.discovr.models
 
 import api.discovr.models.MediaItem
-import api.discovr.models.MediaItemTrailer
+import api.discovr.models.MediaVideo
 import api.discovr.models.NavigationItem
 import api.discovr.models.ProviderItem
 import api.discovr.models.ProviderItemType
@@ -41,7 +41,7 @@ import kotlinx.serialization.json.JsonClassDiscriminator
  * @param rating Average viewer rating out of 10, to one decimal. Absent until a title has votes.
  * @param genres Genre names, most relevant first. Absent when none are known.
  * @param logoPath Title logo image URLs (English preferred) keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`). `null` when the title has no logo. Always present on `hero` items. On row items it is added when the items are served, and is absent only if the catalogue couldn't be reached for that title; fetch the row's items again to fill it in. 
- * @param trailer 
+ * @param videos The title's videos, as `getMediaAssets` returns them. Added to row and hero items when they are served, and absent only if the catalogue couldn't be reached for that title.
  * @param runtime Running time in minutes. Movies only, and absent when the catalogue has none. Added to row items when they are served.
  * @param numberOfSeasons How many seasons the show has. TV only, and absent when the catalogue has none. Added to row items when they are served.
  * @param ref This tile's `page_id` with the place it was shown attached.  Prefer it over `page_id` when opening the page this tile links to. It resolves to the same page and sharpens the user's recommendations. Use it for the profile it was returned to.  A bare `page_id` always works; `ref` is never required. 
@@ -60,7 +60,7 @@ sealed class RowItem {
     /* Title of the provider (streaming service name) */
     @SerialName(value = "title") @Required abstract val title: kotlin.String
     /* Synopsis/summary text for this title. */
-    @SerialName(value = "overview") @Required abstract val overview: kotlin.String
+    @SerialName(value = "overview") @Required abstract val overview: kotlin.String?
     /* Type of media */
     @SerialName(value = "media_type") @Required abstract val mediaType: RowItem.MediaType
     /* ID of the page this provider item links to */
@@ -79,7 +79,8 @@ sealed class RowItem {
     @SerialName(value = "genres") abstract val genres: kotlin.collections.List<kotlin.String>?
     /* Title logo image URLs (English preferred) keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`). `null` when the title has no logo. Always present on `hero` items. On row items it is added when the items are served, and is absent only if the catalogue couldn't be reached for that title; fetch the row's items again to fill it in.  */
     @SerialName(value = "logo_path") abstract val logoPath: kotlin.collections.Map<kotlin.String, kotlin.String>?
-    @SerialName(value = "trailer") abstract val trailer: MediaItemTrailer?
+    /* The title's videos, as `getMediaAssets` returns them. Added to row and hero items when they are served, and absent only if the catalogue couldn't be reached for that title. */
+    @SerialName(value = "videos") abstract val videos: kotlin.collections.List<MediaVideo>?
     /* Running time in minutes. Movies only, and absent when the catalogue has none. Added to row items when they are served. */
     @SerialName(value = "runtime") abstract val runtime: kotlin.Int?
     /* How many seasons the show has. TV only, and absent when the catalogue has none. Added to row items when they are served. */

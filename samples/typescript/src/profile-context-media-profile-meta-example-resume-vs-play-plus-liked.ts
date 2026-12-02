@@ -4,10 +4,18 @@ import type { TitleState } from "discovr";
 
 // docs:start
 function primaryCta(state: TitleState): { label: string; progress?: number } {
-	if (state.playback) {
-		return { label: "Resume", progress: state.playback.progress };
+	const playback = state.playback;
+	if (!playback) return { label: "Play" };
+
+	if (playback.status === "up_next") {
+		const label =
+			playback.season && playback.episode
+				? `Play S${playback.season}, E${playback.episode}`
+				: "Next Episode";
+		return { label };
 	}
-	return { label: "Play" };
+
+	return { label: "Resume", progress: playback.progress };
 }
 
 function liked(state: TitleState): boolean {

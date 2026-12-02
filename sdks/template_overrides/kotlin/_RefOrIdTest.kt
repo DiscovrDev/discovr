@@ -4,6 +4,7 @@ import api.discovr.models.KnownForItem
 import api.discovr.models.MediaItem
 import api.discovr.models.NavigationItem
 import api.discovr.models.PlaybackItem
+import api.discovr.models.PlaybackStatus
 import api.discovr.models.ProviderItem
 import api.discovr.models.Rating
 import api.discovr.models.SearchResult
@@ -159,6 +160,7 @@ class RefOrIdTest {
         val playback = PlaybackItem(
             id = "MV_550",
             mediaType = PlaybackItem.MediaType.movie,
+            status = PlaybackStatus.in_progress,
             title = "Fight Club",
             posterPath = images,
             backdropPath = images,

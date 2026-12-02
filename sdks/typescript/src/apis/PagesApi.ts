@@ -18,7 +18,9 @@ import type {
   ApiError,
   CreatePagePayload,
   CreatePageResponse,
+  GenrePagesResponse,
   Page,
+  ProviderPagesResponse,
   RateLimitedError,
 } from '../models/index';
 import {
@@ -28,8 +30,12 @@ import {
     CreatePagePayloadToJSON,
     CreatePageResponseFromJSON,
     CreatePageResponseToJSON,
+    GenrePagesResponseFromJSON,
+    GenrePagesResponseToJSON,
     PageFromJSON,
     PageToJSON,
+    ProviderPagesResponseFromJSON,
+    ProviderPagesResponseToJSON,
     RateLimitedErrorFromJSON,
     RateLimitedErrorToJSON,
 } from '../models/index';
@@ -40,6 +46,15 @@ interface CreatePageRequest {
 
 interface GetPageRequest {
     pageId: string;
+}
+
+interface ListGenrePagesRequest {
+    mediaType?: ListGenrePagesMediaTypeEnum;
+}
+
+interface ListProviderPagesRequest {
+    mediaType?: ListProviderPagesMediaTypeEnum;
+    limit?: number;
 }
 
 /**
@@ -136,4 +151,107 @@ export class PagesApi extends runtime.BaseAPI {
         return await response.value();
     }
 
+    /**
+     * Returns the catalog of genre pages for a media type in stable order.  Each tile carries a permanent `page_id` you can open with `GET /pages/{pageId}` (or pass the tile directly to `getPage(tile)` in the SDK) without loading Home first — useful for deep links, widgets, shortcuts, or Apple TV Top Shelf modes.  Because a genre page differs by media type (\"Romance\" under Movies is distinct from \"Romance\" under Series), pass `mediaType` to choose the catalog. Items carry no profile-bound `ref`.  **Auth tier:** identity — send your refresh token in `Authorization: Bearer`. Works before a profile is selected. 
+     * List genre pages
+     */
+    async listGenrePagesRaw(requestParameters: ListGenrePagesRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<GenrePagesResponse>> {
+        const queryParameters: any = {};
+
+        if (requestParameters['mediaType'] != null) {
+            queryParameters['mediaType'] = requestParameters['mediaType'];
+        }
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        if (this.configuration && this.configuration.accessToken) {
+            const token = this.configuration.accessToken;
+            const tokenString = await token("BearerAuth", []);
+
+            if (tokenString) {
+                headerParameters["Authorization"] = `Bearer ${tokenString}`;
+            }
+        }
+
+        let urlPath = `/pages/genres`;
+
+        const response = await this.request({
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        }, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => GenrePagesResponseFromJSON(jsonValue));
+    }
+
+    /**
+     * Returns the catalog of genre pages for a media type in stable order.  Each tile carries a permanent `page_id` you can open with `GET /pages/{pageId}` (or pass the tile directly to `getPage(tile)` in the SDK) without loading Home first — useful for deep links, widgets, shortcuts, or Apple TV Top Shelf modes.  Because a genre page differs by media type (\"Romance\" under Movies is distinct from \"Romance\" under Series), pass `mediaType` to choose the catalog. Items carry no profile-bound `ref`.  **Auth tier:** identity — send your refresh token in `Authorization: Bearer`. Works before a profile is selected. 
+     * List genre pages
+     */
+    async listGenrePages(mediaType?: ListGenrePagesMediaTypeEnum, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<GenrePagesResponse> {
+        const response = await this.listGenrePagesRaw({ mediaType: mediaType }, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Returns streaming-service pages for the signed-in account\'s saved providers, in saved order.  Each tile carries a permanent `page_id` you can open with `GET /pages/{pageId}` (or pass the tile directly to `getPage(tile)` in the SDK) and square logo URLs in `paths`. Returns an empty `items` array when the account has no saved streaming services.  **Auth tier:** identity — send your refresh token in `Authorization: Bearer`. Works before a profile is selected. 
+     * List provider pages
+     */
+    async listProviderPagesRaw(requestParameters: ListProviderPagesRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<ProviderPagesResponse>> {
+        const queryParameters: any = {};
+
+        if (requestParameters['mediaType'] != null) {
+            queryParameters['mediaType'] = requestParameters['mediaType'];
+        }
+
+        if (requestParameters['limit'] != null) {
+            queryParameters['limit'] = requestParameters['limit'];
+        }
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        if (this.configuration && this.configuration.accessToken) {
+            const token = this.configuration.accessToken;
+            const tokenString = await token("BearerAuth", []);
+
+            if (tokenString) {
+                headerParameters["Authorization"] = `Bearer ${tokenString}`;
+            }
+        }
+
+        let urlPath = `/pages/providers`;
+
+        const response = await this.request({
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        }, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => ProviderPagesResponseFromJSON(jsonValue));
+    }
+
+    /**
+     * Returns streaming-service pages for the signed-in account\'s saved providers, in saved order.  Each tile carries a permanent `page_id` you can open with `GET /pages/{pageId}` (or pass the tile directly to `getPage(tile)` in the SDK) and square logo URLs in `paths`. Returns an empty `items` array when the account has no saved streaming services.  **Auth tier:** identity — send your refresh token in `Authorization: Bearer`. Works before a profile is selected. 
+     * List provider pages
+     */
+    async listProviderPages(mediaType?: ListProviderPagesMediaTypeEnum, limit?: number, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<ProviderPagesResponse> {
+        const response = await this.listProviderPagesRaw({ mediaType: mediaType, limit: limit }, initOverrides);
+        return await response.value();
+    }
+
 }
+
+const ListGenrePagesMediaTypeEnum = {
+    Movie: 'movie',
+    Tv: 'tv',
+    All: 'all'
+} as const;
+type ListGenrePagesMediaTypeEnum = typeof ListGenrePagesMediaTypeEnum[keyof typeof ListGenrePagesMediaTypeEnum];
+const ListProviderPagesMediaTypeEnum = {
+    Movie: 'movie',
+    Tv: 'tv',
+    All: 'all'
+} as const;
+type ListProviderPagesMediaTypeEnum = typeof ListProviderPagesMediaTypeEnum[keyof typeof ListProviderPagesMediaTypeEnum];

@@ -83,13 +83,13 @@ export interface SimilarResult {
      * @type {{ [key: string]: string; }}
      * @memberof SimilarResult
      */
-    posterPath?: { [key: string]: string; };
+    posterPath?: { [key: string]: string; } | null;
     /**
      * Backdrop image URLs keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`).
      * @type {{ [key: string]: string; }}
      * @memberof SimilarResult
      */
-    backdropPath?: { [key: string]: string; };
+    backdropPath?: { [key: string]: string; } | null;
     /**
      * Release date (only for movies), as `YYYY-MM-DD`, or `null` when unknown.
      * @type {Date}

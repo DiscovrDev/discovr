@@ -3,7 +3,7 @@ title: "signOut()"
 description: "Sign out the current device"
 ---
 
-Signs the user out on this device and clears the credentials stored here. Other devices they're signed in on aren't affected. Your onAuthStateChanged handler fires with signedIn false, so a single subscription is enough to send the app back to its sign-in screen. There is no profile-level sign-out — to leave a profile without signing out, switchProfile() to another one. This wraps the signOutSession endpoint; call the endpoint directly only if you aren't using an SDK.
+Signs the user out on this device and clears the credentials stored here. Other devices they're signed in on aren't affected. Your onAuthStateChanged handler fires with signedIn false, so a single subscription is enough to send the app back to its sign-in screen. To leave a profile without signing out, call clearProfile() or switchProfile() instead. This wraps the signOutSession endpoint; call the endpoint directly only if you aren't using an SDK.
 
 ## Signature
 

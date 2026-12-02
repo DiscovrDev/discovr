@@ -32,6 +32,7 @@ import kotlinx.serialization.encoding.*
  * @param watchlist Whether this title is on the profile's watchlist.
  * @param updatedAt ISO 8601 timestamp for the active sort dimension (rated time, watchlisted time, or last watched time).
  * @param ref This item's `id` with the list it came from attached.  Prefer it wherever you'd pass this item's `id` onward — opening its detail screen, rating it, or removing it from a list. A bare `id` always works; `ref` is never required. 
+ * @param logoPath Title logo image URLs (English preferred) keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`). `null` when the title has no logo, or the catalogue couldn't be reached.
  * @param rating 
  * @param completed Present on `watched=true` results — whether the title is fully finished.
  * @param plays Present on `watched=true` results — total completed plays.
@@ -53,10 +54,10 @@ data class TitleListItem (
     @SerialName(value = "title") @Required val title: kotlin.String,
 
     /* Poster image URLs keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`). */
-    @SerialName(value = "poster_path") @Required val posterPath: kotlin.collections.Map<kotlin.String, kotlin.String>,
+    @SerialName(value = "poster_path") @Required val posterPath: kotlin.collections.Map<kotlin.String, kotlin.String>?,
 
     /* Backdrop image URLs keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`). */
-    @SerialName(value = "backdrop_path") @Required val backdropPath: kotlin.collections.Map<kotlin.String, kotlin.String>,
+    @SerialName(value = "backdrop_path") @Required val backdropPath: kotlin.collections.Map<kotlin.String, kotlin.String>?,
 
     /* Whether this title is on the profile's watchlist. */
     @SerialName(value = "watchlist") @Required val watchlist: kotlin.Boolean,
@@ -66,6 +67,9 @@ data class TitleListItem (
 
     /* This item's `id` with the list it came from attached.  Prefer it wherever you'd pass this item's `id` onward — opening its detail screen, rating it, or removing it from a list. A bare `id` always works; `ref` is never required.  */
     @SerialName(value = "ref") val ref: kotlin.String? = null,
+
+    /* Title logo image URLs (English preferred) keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`). `null` when the title has no logo, or the catalogue couldn't be reached. */
+    @SerialName(value = "logo_path") val logoPath: kotlin.collections.Map<kotlin.String, kotlin.String>? = null,
 
     @SerialName(value = "rating") val rating: Rating? = null,
 

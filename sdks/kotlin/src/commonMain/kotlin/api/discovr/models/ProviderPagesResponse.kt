@@ -15,26 +15,23 @@
 
 package api.discovr.models
 
+import api.discovr.models.ProviderItem
 
 import kotlinx.serialization.*
 import kotlinx.serialization.descriptors.*
 import kotlinx.serialization.encoding.*
 
 /**
- * The best trailer or clip for a title.
+ * Ordered list of streaming-service pages for the account's saved providers.
  *
- * @param key YouTube video identifier.
- * @param url Full YouTube watch URL.
+ * @param items Provider tiles in the account's saved order, each carrying a permanent `page_id`.
  */
 @Serializable
 
-data class MediaItemTrailer (
+data class ProviderPagesResponse (
 
-    /* YouTube video identifier. */
-    @SerialName(value = "key") @Required val key: kotlin.String,
-
-    /* Full YouTube watch URL. */
-    @SerialName(value = "url") @Required val url: kotlin.String
+    /* Provider tiles in the account's saved order, each carrying a permanent `page_id`. */
+    @SerialName(value = "items") @Required val items: kotlin.collections.List<ProviderItem>
 
 ) {
 
