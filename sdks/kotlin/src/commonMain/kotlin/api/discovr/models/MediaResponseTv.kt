@@ -29,6 +29,7 @@ import kotlinx.serialization.encoding.*
  * @param tmdbId Catalogue identifier for this show, without the `TV_` prefix.
  * @param name Display name, localised where a translation is available.
  * @param originalName Name in the show's original language. Differs from `name` for translated releases.
+ * @param originalLanguage ISO 639-1 code for the show's original language (for example `en`, `ja`, or `ko`), or `null` when unknown.
  * @param overview Short synopsis, suitable for a detail sheet.
  * @param posterPath Poster image URLs keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`).
  * @param backdropPath Backdrop image URLs keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`).
@@ -61,6 +62,9 @@ data class MediaResponseTv (
 
     /* Name in the show's original language. Differs from `name` for translated releases. */
     @SerialName(value = "original_name") val originalName: kotlin.String? = null,
+
+    /* ISO 639-1 code for the show's original language (for example `en`, `ja`, or `ko`), or `null` when unknown. */
+    @SerialName(value = "original_language") val originalLanguage: kotlin.String? = null,
 
     /* Short synopsis, suitable for a detail sheet. */
     @SerialName(value = "overview") val overview: kotlin.String? = null,

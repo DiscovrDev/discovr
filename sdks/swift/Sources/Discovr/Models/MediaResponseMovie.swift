@@ -18,6 +18,8 @@ public struct MediaResponseMovie: Sendable, Codable, ParameterConvertible, Hasha
     public var title: String?
     /** Title in the movie's original language. Differs from `title` for translated releases. */
     public var originalTitle: String?
+    /** ISO 639-1 code for the movie's original language (for example `en`, `ja`, or `ko`), or `null` when unknown. */
+    public var originalLanguage: String?
     /** Short synopsis, suitable for a detail sheet. */
     public var overview: String?
     /** Poster image URLs keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`). */
@@ -49,11 +51,12 @@ public struct MediaResponseMovie: Sendable, Codable, ParameterConvertible, Hasha
     /** IMDb identifier, for linking out to IMDb. */
     public var imdbId: String?
 
-    public init(id: String? = nil, tmdbId: Int? = nil, title: String? = nil, originalTitle: String? = nil, overview: String? = nil, posterPath: [String: String]? = nil, backdropPath: [String: String]? = nil, releaseDate: Date? = nil, runtime: Int? = nil, voteAverage: Double? = nil, voteCount: Int? = nil, popularity: Double? = nil, genres: [Genre]? = nil, tagline: String? = nil, status: String? = nil, budget: Int? = nil, revenue: Int? = nil, homepage: String? = nil, imdbId: String? = nil) {
+    public init(id: String? = nil, tmdbId: Int? = nil, title: String? = nil, originalTitle: String? = nil, originalLanguage: String? = nil, overview: String? = nil, posterPath: [String: String]? = nil, backdropPath: [String: String]? = nil, releaseDate: Date? = nil, runtime: Int? = nil, voteAverage: Double? = nil, voteCount: Int? = nil, popularity: Double? = nil, genres: [Genre]? = nil, tagline: String? = nil, status: String? = nil, budget: Int? = nil, revenue: Int? = nil, homepage: String? = nil, imdbId: String? = nil) {
         self.id = id
         self.tmdbId = tmdbId
         self.title = title
         self.originalTitle = originalTitle
+        self.originalLanguage = originalLanguage
         self.overview = overview
         self.posterPath = posterPath
         self.backdropPath = backdropPath
@@ -76,6 +79,7 @@ public struct MediaResponseMovie: Sendable, Codable, ParameterConvertible, Hasha
         case tmdbId = "tmdb_id"
         case title
         case originalTitle = "original_title"
+        case originalLanguage = "original_language"
         case overview
         case posterPath = "poster_path"
         case backdropPath = "backdrop_path"
@@ -101,6 +105,7 @@ public struct MediaResponseMovie: Sendable, Codable, ParameterConvertible, Hasha
         try container.encodeIfPresent(tmdbId, forKey: .tmdbId)
         try container.encodeIfPresent(title, forKey: .title)
         try container.encodeIfPresent(originalTitle, forKey: .originalTitle)
+        try container.encodeIfPresent(originalLanguage, forKey: .originalLanguage)
         try container.encodeIfPresent(overview, forKey: .overview)
         try container.encodeIfPresent(posterPath, forKey: .posterPath)
         try container.encodeIfPresent(backdropPath, forKey: .backdropPath)

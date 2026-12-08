@@ -36,7 +36,7 @@ The screenshot is **illustrative**—backdrop, poster, synopsis, logos, episodes
 
 ## What to load (and when)
 
-- **Always** — **[`getMedia(mediaId)`](/sdk-reference/media/get-media)** for the canonical **`MediaResponse`**: either **`movie`** or **`tv`** is populated; use **`media_type`** and the nested object for copy, rating/vote info, genres, and (for TV) the **season list** metadata you need before episode fetches.
+- **Always** — **[`getMedia(mediaId)`](/sdk-reference/media/get-media)** for the canonical **`MediaResponse`**: either **`movie`** or **`tv`** is populated; use **`media_type`** and the nested object for copy, **`original_language`** (useful for choosing default audio and subtitle tracks), rating/vote info, genres, and (for TV) the **season list** metadata you need before episode fetches.
 - **Parallel (recommended)** — **[`getMediaAssets(mediaId)`](/sdk-reference/media/get-media-assets)** for **backdrops**, **logos**, and **posters** (one resolved URL per asset type). Pick a **logo** the way your product needs—e.g. prefer a locale, then fall back to the first entry—so the header can show **title art** instead of plain text.
 - **TV only, when a season is selected** — **[`getSeasonDetails(mediaId, seasonNumber, { language })`](/sdk-reference/media/get-season-details)** for that season’s **episodes** array (and season-level fields). The series id stays **`TV_…`**.
 - **Optional rail** — **[`getSimilarRecommendations(mediaId, { language, page })`](/sdk-reference/media/get-similar-recommendations)** for a **“More like this”** row. Treat **empty** or **404** as “no similar titles” and hide the section.

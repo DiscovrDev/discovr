@@ -38,9 +38,9 @@ public struct MediaItem: Sendable, Codable, ParameterConvertible, Hashable {
     public var logoPath: [String: String]?
     /** The title's videos, as `getMediaAssets` returns them. Added to row and hero items when they are served, and absent only if the catalogue couldn't be reached for that title. */
     public var videos: [MediaVideo]?
-    /** Running time in minutes. Movies only, and absent when the catalogue has none. Added to row items when they are served. */
+    /** Running time in minutes. Movies only, and absent when the catalogue has none. Added to row and hero items when they are served. */
     public var runtime: Int?
-    /** How many seasons the show has. TV only, and absent when the catalogue has none. Added to row items when they are served. */
+    /** How many seasons the show has, matching `getMedia()`. TV only, and absent when the catalogue has none. Added to row and hero items when they are served. */
     public var numberOfSeasons: Int?
     /** Discriminator field indicating this is a media item */
     public var type: MediaItemType

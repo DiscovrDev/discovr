@@ -59,6 +59,12 @@ export interface MediaResponseTv {
      */
     originalName?: string;
     /**
+     * ISO 639-1 code for the show's original language (for example `en`, `ja`, or `ko`), or `null` when unknown.
+     * @type {string}
+     * @memberof MediaResponseTv
+     */
+    originalLanguage?: string | null;
+    /**
      * Short synopsis, suitable for a detail sheet.
      * @type {string}
      * @memberof MediaResponseTv
@@ -177,6 +183,7 @@ export function MediaResponseTvFromJSONTyped(json: any, ignoreDiscriminator: boo
         'tmdbId': json['tmdb_id'] == null ? undefined : json['tmdb_id'],
         'name': json['name'] == null ? undefined : json['name'],
         'originalName': json['original_name'] == null ? undefined : json['original_name'],
+        'originalLanguage': json['original_language'] == null ? undefined : json['original_language'],
         'overview': json['overview'] == null ? undefined : json['overview'],
         'posterPath': json['poster_path'] == null ? undefined : json['poster_path'],
         'backdropPath': json['backdrop_path'] == null ? undefined : json['backdrop_path'],
@@ -211,6 +218,7 @@ export function MediaResponseTvToJSONTyped(value?: MediaResponseTv | null, ignor
         'tmdb_id': value['tmdbId'],
         'name': value['name'],
         'original_name': value['originalName'],
+        'original_language': value['originalLanguage'],
         'overview': value['overview'],
         'poster_path': value['posterPath'],
         'backdrop_path': value['backdropPath'],

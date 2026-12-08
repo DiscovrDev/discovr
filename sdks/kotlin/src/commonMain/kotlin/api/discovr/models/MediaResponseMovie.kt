@@ -28,6 +28,7 @@ import kotlinx.serialization.encoding.*
  * @param tmdbId Catalogue identifier for this movie, without the `MV_` prefix.
  * @param title Display title, localised where a translation is available.
  * @param originalTitle Title in the movie's original language. Differs from `title` for translated releases.
+ * @param originalLanguage ISO 639-1 code for the movie's original language (for example `en`, `ja`, or `ko`), or `null` when unknown.
  * @param overview Short synopsis, suitable for a detail sheet.
  * @param posterPath Poster image URLs keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`).
  * @param backdropPath Backdrop image URLs keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`).
@@ -59,6 +60,9 @@ data class MediaResponseMovie (
 
     /* Title in the movie's original language. Differs from `title` for translated releases. */
     @SerialName(value = "original_title") val originalTitle: kotlin.String? = null,
+
+    /* ISO 639-1 code for the movie's original language (for example `en`, `ja`, or `ko`), or `null` when unknown. */
+    @SerialName(value = "original_language") val originalLanguage: kotlin.String? = null,
 
     /* Short synopsis, suitable for a detail sheet. */
     @SerialName(value = "overview") val overview: kotlin.String? = null,

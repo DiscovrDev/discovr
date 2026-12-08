@@ -102,13 +102,13 @@ export interface MediaItem {
      */
     videos?: Array<MediaVideo>;
     /**
-     * Running time in minutes. Movies only, and absent when the catalogue has none. Added to row items when they are served.
+     * Running time in minutes. Movies only, and absent when the catalogue has none. Added to row and hero items when they are served.
      * @type {number}
      * @memberof MediaItem
      */
     runtime?: number;
     /**
-     * How many seasons the show has. TV only, and absent when the catalogue has none. Added to row items when they are served.
+     * How many seasons the show has, matching `getMedia()`. TV only, and absent when the catalogue has none. Added to row and hero items when they are served.
      * @type {number}
      * @memberof MediaItem
      */

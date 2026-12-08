@@ -149,27 +149,28 @@ Full details for a movie or TV show.
 
 Movie details — only present when `media_type` is `movie`.
 
-| Property       | Type      | Required | Description                                                                                                                                     |
-| -------------- | --------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| id             | `string`  | No       | The Discovr media ID for this movie — the `MV_&lt;id&gt;` value you pass to other endpoints.                                                    |
-| tmdb_id        | `integer` | No       | Catalogue identifier for this movie, without the `MV_` prefix.                                                                                  |
-| title          | `string`  | No       | Display title, localised where a translation is available.                                                                                      |
-| original_title | `string`  | No       | Title in the movie's original language. Differs from `title` for translated releases.                                                           |
-| overview       | `string`  | No       | Short synopsis, suitable for a detail sheet.                                                                                                    |
-| poster_path    | `object`  | No       | Poster image URLs keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`).                    |
-| backdrop_path  | `object`  | No       | Backdrop image URLs keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`).                  |
-| release_date   | `string`  | No       | Theatrical or first release date, as `YYYY-MM-DD`, or `null` when unknown.                                                                      |
-| runtime        | `integer` | No       | Length in whole minutes, or `null` when unknown.                                                                                                |
-| vote_average   | `number`  | No       | Average audience rating out of 10.                                                                                                              |
-| vote_count     | `integer` | No       | How many ratings `vote_average` is based on — useful for deciding whether to show the score at all.                                             |
-| popularity     | `number`  | No       | Relative popularity score. Comparable between titles, but has no fixed upper bound, so treat it as a sort key rather than something to display. |
-| genres         | `Genre[]` | No       | Genres this movie belongs to.                                                                                                                   |
-| tagline        | `string`  | No       | Short marketing line, where one exists.                                                                                                         |
-| status         | `string`  | No       | Release status, such as `Released`, `In Production`, or `Post Production`.                                                                      |
-| budget         | `integer` | No       | Production budget in US dollars. `0` when unknown.                                                                                              |
-| revenue        | `integer` | No       | Worldwide box office in US dollars. `0` when unknown.                                                                                           |
-| homepage       | `string`  | No       | Official site for the movie, where one exists.                                                                                                  |
-| imdb_id        | `string`  | No       | IMDb identifier, for linking out to IMDb.                                                                                                       |
+| Property          | Type      | Required | Description                                                                                                                                     |
+| ----------------- | --------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| id                | `string`  | No       | The Discovr media ID for this movie — the `MV_&lt;id&gt;` value you pass to other endpoints.                                                    |
+| tmdb_id           | `integer` | No       | Catalogue identifier for this movie, without the `MV_` prefix.                                                                                  |
+| title             | `string`  | No       | Display title, localised where a translation is available.                                                                                      |
+| original_title    | `string`  | No       | Title in the movie's original language. Differs from `title` for translated releases.                                                           |
+| original_language | `string`  | No       | ISO 639-1 code for the movie's original language (for example `en`, `ja`, or `ko`), or `null` when unknown.                                     |
+| overview          | `string`  | No       | Short synopsis, suitable for a detail sheet.                                                                                                    |
+| poster_path       | `object`  | No       | Poster image URLs keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`).                    |
+| backdrop_path     | `object`  | No       | Backdrop image URLs keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`).                  |
+| release_date      | `string`  | No       | Theatrical or first release date, as `YYYY-MM-DD`, or `null` when unknown.                                                                      |
+| runtime           | `integer` | No       | Length in whole minutes, or `null` when unknown.                                                                                                |
+| vote_average      | `number`  | No       | Average audience rating out of 10.                                                                                                              |
+| vote_count        | `integer` | No       | How many ratings `vote_average` is based on — useful for deciding whether to show the score at all.                                             |
+| popularity        | `number`  | No       | Relative popularity score. Comparable between titles, but has no fixed upper bound, so treat it as a sort key rather than something to display. |
+| genres            | `Genre[]` | No       | Genres this movie belongs to.                                                                                                                   |
+| tagline           | `string`  | No       | Short marketing line, where one exists.                                                                                                         |
+| status            | `string`  | No       | Release status, such as `Released`, `In Production`, or `Post Production`.                                                                      |
+| budget            | `integer` | No       | Production budget in US dollars. `0` when unknown.                                                                                              |
+| revenue           | `integer` | No       | Worldwide box office in US dollars. `0` when unknown.                                                                                           |
+| homepage          | `string`  | No       | Official site for the movie, where one exists.                                                                                                  |
+| imdb_id           | `string`  | No       | IMDb identifier, for linking out to IMDb.                                                                                                       |
 
 ## MediaResponseTv
 
@@ -183,6 +184,7 @@ TV show details — only present when `media_type` is `tv`.
 | tmdb_id            | `integer`                 | No       | Catalogue identifier for this show, without the `TV_` prefix.                                                                                   |
 | name               | `string`                  | No       | Display name, localised where a translation is available.                                                                                       |
 | original_name      | `string`                  | No       | Name in the show's original language. Differs from `name` for translated releases.                                                              |
+| original_language  | `string`                  | No       | ISO 639-1 code for the show's original language (for example `en`, `ja`, or `ko`), or `null` when unknown.                                      |
 | overview           | `string`                  | No       | Short synopsis, suitable for a detail sheet.                                                                                                    |
 | poster_path        | `object`                  | No       | Poster image URLs keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`).                    |
 | backdrop_path      | `object`                  | No       | Backdrop image URLs keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`).                  |

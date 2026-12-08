@@ -5126,11 +5126,11 @@ components:
           description: The title's videos, as `getMediaAssets` returns them. Added to row and hero items when they are served, and absent only if the catalogue couldn't be reached for that title.
         runtime:
           type: integer
-          description: Running time in minutes. Movies only, and absent when the catalogue has none. Added to row items when they are served.
+          description: Running time in minutes. Movies only, and absent when the catalogue has none. Added to row and hero items when they are served.
           example: 139
         number_of_seasons:
           type: integer
-          description: How many seasons the show has. TV only, and absent when the catalogue has none. Added to row items when they are served.
+          description: How many seasons the show has, matching `getMedia()`. TV only, and absent when the catalogue has none. Added to row and hero items when they are served.
           example: 5
         type:
           $ref: "#/components/schemas/MediaItemType"
@@ -5385,6 +5385,11 @@ components:
         original_title:
           type: string
           description: Title in the movie's original language. Differs from `title` for translated releases.
+        original_language:
+          type:
+            - string
+            - "null"
+          description: ISO 639-1 code for the movie's original language (for example `en`, `ja`, or `ko`), or `null` when unknown.
         overview:
           type:
             - string
@@ -5480,6 +5485,11 @@ components:
         original_name:
           type: string
           description: Name in the show's original language. Differs from `name` for translated releases.
+        original_language:
+          type:
+            - string
+            - "null"
+          description: ISO 639-1 code for the show's original language (for example `en`, `ja`, or `ko`), or `null` when unknown.
         overview:
           type:
             - string

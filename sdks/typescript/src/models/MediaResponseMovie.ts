@@ -52,6 +52,12 @@ export interface MediaResponseMovie {
      */
     originalTitle?: string;
     /**
+     * ISO 639-1 code for the movie's original language (for example `en`, `ja`, or `ko`), or `null` when unknown.
+     * @type {string}
+     * @memberof MediaResponseMovie
+     */
+    originalLanguage?: string | null;
+    /**
      * Short synopsis, suitable for a detail sheet.
      * @type {string}
      * @memberof MediaResponseMovie
@@ -164,6 +170,7 @@ export function MediaResponseMovieFromJSONTyped(json: any, ignoreDiscriminator: 
         'tmdbId': json['tmdb_id'] == null ? undefined : json['tmdb_id'],
         'title': json['title'] == null ? undefined : json['title'],
         'originalTitle': json['original_title'] == null ? undefined : json['original_title'],
+        'originalLanguage': json['original_language'] == null ? undefined : json['original_language'],
         'overview': json['overview'] == null ? undefined : json['overview'],
         'posterPath': json['poster_path'] == null ? undefined : json['poster_path'],
         'backdropPath': json['backdrop_path'] == null ? undefined : json['backdrop_path'],
@@ -197,6 +204,7 @@ export function MediaResponseMovieToJSONTyped(value?: MediaResponseMovie | null,
         'tmdb_id': value['tmdbId'],
         'title': value['title'],
         'original_title': value['originalTitle'],
+        'original_language': value['originalLanguage'],
         'overview': value['overview'],
         'poster_path': value['posterPath'],
         'backdrop_path': value['backdropPath'],

@@ -263,11 +263,11 @@ MediaItem:
       description: The title's videos, as `getMediaAssets` returns them. Added to row and hero items when they are served, and absent only if the catalogue couldn't be reached for that title.
     runtime:
       type: integer
-      description: Running time in minutes. Movies only, and absent when the catalogue has none. Added to row items when they are served.
+      description: Running time in minutes. Movies only, and absent when the catalogue has none. Added to row and hero items when they are served.
       example: 139
     number_of_seasons:
       type: integer
-      description: How many seasons the show has. TV only, and absent when the catalogue has none. Added to row items when they are served.
+      description: How many seasons the show has, matching `getMedia()`. TV only, and absent when the catalogue has none. Added to row and hero items when they are served.
       example: 5
     type:
       $ref: "#/MediaItemType"

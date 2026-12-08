@@ -18,6 +18,8 @@ public struct MediaResponseTv: Sendable, Codable, ParameterConvertible, Hashable
     public var name: String?
     /** Name in the show's original language. Differs from `name` for translated releases. */
     public var originalName: String?
+    /** ISO 639-1 code for the show's original language (for example `en`, `ja`, or `ko`), or `null` when unknown. */
+    public var originalLanguage: String?
     /** Short synopsis, suitable for a detail sheet. */
     public var overview: String?
     /** Poster image URLs keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`). */
@@ -51,11 +53,12 @@ public struct MediaResponseTv: Sendable, Codable, ParameterConvertible, Hashable
     /** Every season of the show, including specials as season `0` where one exists. */
     public var seasons: [MediaResponseTvSeason]?
 
-    public init(id: String? = nil, tmdbId: Int? = nil, name: String? = nil, originalName: String? = nil, overview: String? = nil, posterPath: [String: String]? = nil, backdropPath: [String: String]? = nil, firstAirDate: Date? = nil, lastAirDate: Date? = nil, numberOfEpisodes: Int? = nil, numberOfSeasons: Int? = nil, voteAverage: Double? = nil, voteCount: Int? = nil, popularity: Double? = nil, genres: [Genre]? = nil, tagline: String? = nil, status: String? = nil, homepage: String? = nil, inProduction: Bool? = nil, seasons: [MediaResponseTvSeason]? = nil) {
+    public init(id: String? = nil, tmdbId: Int? = nil, name: String? = nil, originalName: String? = nil, originalLanguage: String? = nil, overview: String? = nil, posterPath: [String: String]? = nil, backdropPath: [String: String]? = nil, firstAirDate: Date? = nil, lastAirDate: Date? = nil, numberOfEpisodes: Int? = nil, numberOfSeasons: Int? = nil, voteAverage: Double? = nil, voteCount: Int? = nil, popularity: Double? = nil, genres: [Genre]? = nil, tagline: String? = nil, status: String? = nil, homepage: String? = nil, inProduction: Bool? = nil, seasons: [MediaResponseTvSeason]? = nil) {
         self.id = id
         self.tmdbId = tmdbId
         self.name = name
         self.originalName = originalName
+        self.originalLanguage = originalLanguage
         self.overview = overview
         self.posterPath = posterPath
         self.backdropPath = backdropPath
@@ -79,6 +82,7 @@ public struct MediaResponseTv: Sendable, Codable, ParameterConvertible, Hashable
         case tmdbId = "tmdb_id"
         case name
         case originalName = "original_name"
+        case originalLanguage = "original_language"
         case overview
         case posterPath = "poster_path"
         case backdropPath = "backdrop_path"
@@ -105,6 +109,7 @@ public struct MediaResponseTv: Sendable, Codable, ParameterConvertible, Hashable
         try container.encodeIfPresent(tmdbId, forKey: .tmdbId)
         try container.encodeIfPresent(name, forKey: .name)
         try container.encodeIfPresent(originalName, forKey: .originalName)
+        try container.encodeIfPresent(originalLanguage, forKey: .originalLanguage)
         try container.encodeIfPresent(overview, forKey: .overview)
         try container.encodeIfPresent(posterPath, forKey: .posterPath)
         try container.encodeIfPresent(backdropPath, forKey: .backdropPath)
