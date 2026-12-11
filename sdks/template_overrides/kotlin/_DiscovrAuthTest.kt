@@ -156,6 +156,19 @@ class DiscovrAuthTest {
         assertFalse(auth.isSignedIn)
     }
 
+    @Test
+    fun handleRedirectUriRaisesAccessNotGrantedWhenWaitlisted() = runTest {
+        val storage = FakeAuthStorage()
+        val auth = newAuth(storage)
+        auth.signInWithWebAuth("myapp://callback") { }
+        val state = assertNotNull(storage.get("discovr_auth_state"))
+
+        assertFailsWith<AccessNotGrantedError> {
+            auth.handleRedirectUri("myapp://callback?error=access-not-granted&state=$state")
+        }
+        assertFalse(auth.isSignedIn)
+    }
+
     // MARK: - retryAfterSeconds
 
     /**
@@ -302,10 +315,41 @@ class DiscovrAuthTest {
     }
 
     @Test
+    fun aTokenInvalid401SignsTheClientOutOnIdentitySessionAndMintPaths() = runTest {
+        val tokenInvalid = """{"error":"token-invalid"}"""
+
+        // Identity path
+        val idAuth = signedInAuth()
+        assertTrue(idAuth.handleIdentityErrorBody(tokenInvalid))
+        assertFalse(idAuth.isSignedIn)
+        assertEquals(SignOutReason.SESSION_EXPIRED, idAuth.state.value.signOutReason)
+
+        // Session path
+        val sessAuth = signedInAuth()
+        assertEquals(_DiscovrAuth.RecoveryAction.SignedOut, sessAuth.handleSessionErrorBody(tokenInvalid))
+        assertFalse(sessAuth.isSignedIn)
+        assertEquals(SignOutReason.SESSION_EXPIRED, sessAuth.state.value.signOutReason)
+
+        // Proactive mint path
+        val engine = MockEngine { request ->
+            if (request.url.encodedPath == "/auth/session") {
+                respond("""{}""", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+            } else {
+                respond(tokenInvalid, HttpStatusCode.Unauthorized, headersOf(HttpHeaders.ContentType, "application/json"))
+            }
+        }
+        val mintStorage = FakeAuthStorage().also { it.put("discovr_refresh_token", "rt_existing") }
+        val mintAuth = _DiscovrAuth("test-client-id", AuthConfig(storage = mintStorage), engine)
+        assertFailsWith<TokenInvalidError> { mintAuth.selectProfile("profile-1") }
+        assertFalse(mintAuth.isSignedIn)
+        assertEquals(SignOutReason.SESSION_EXPIRED, mintAuth.state.value.signOutReason)
+    }
+
+    @Test
     fun aUnauthorizedThatIsNotAboutTheRefreshTokenLeavesTheClientSignedIn() = runTest {
         val auth = signedInAuth()
 
-        assertFalse(auth.handleIdentityErrorBody("""{"error":"token-invalid"}"""))
+        assertFalse(auth.handleIdentityErrorBody("""{"error":"wrong-token-kind"}"""))
 
         assertTrue(auth.isSignedIn)
         assertNull(auth.state.value.signOutReason)
@@ -446,12 +490,69 @@ class DiscovrAuthTest {
     }
 
     @Test
-    fun aDeclinedExpiredOrUsedCodeEndsTheFlowWithItsTypedError() {
-        for (e in listOf(DeviceCodeDeniedError(), DeviceCodeExpiredError(), DeviceCodeConsumedError())) {
+    fun aDeclinedExpiredUsedWaitlistedOrLegalBlockedCodeEndsTheFlowWithItsTypedError() {
+        for (e in listOf(
+            DeviceCodeDeniedError(),
+            DeviceCodeExpiredError(),
+            DeviceCodeConsumedError(),
+            AccessNotGrantedError(),
+            LegalAcceptanceRequiredError(),
+        )) {
             val step = devicePollStepForError(e, 5_000)
             assertTrue(step is DevicePollStep.Ended)
             assertTrue(step.error === e)
         }
+    }
+
+    @Test
+    fun aDeviceCodeNotFound404MapsToExpiredAndEndsThePollFlow() = runTest {
+        var polls = 0
+        val engine = MockEngine { request ->
+            if (request.url.encodedPath.endsWith("/poll")) {
+                polls++
+                respond(
+                    """{"error":"device-code-not-found"}""",
+                    HttpStatusCode.NotFound,
+                    headersOf(HttpHeaders.ContentType, "application/json"),
+                )
+            } else {
+                respond(
+                    """{"deviceCode":"dvc/1?a=b#c","userCode":"1234","authQRCode":"","verificationUrl":"","expiresIn":600000,"interval":1}""",
+                    HttpStatusCode.OK,
+                    headersOf(HttpHeaders.ContentType, "application/json"),
+                )
+            }
+        }
+        val auth = _DiscovrAuth("test-client-id", AuthConfig(storage = FakeAuthStorage()), engine)
+
+        val flow = auth.signInWithDeviceCode()
+        assertFailsWith<DeviceCodeExpiredError> { flow.completion.await() }
+        assertEquals(1, polls)
+        auth.close()
+    }
+
+    @Test
+    fun theDevicePollUrlEncodesTheDeviceCodeSegment() = runTest {
+        val seenPaths = mutableListOf<String>()
+        val engine = MockEngine { request ->
+            seenPaths += request.url.encodedPath
+            if (request.url.encodedPath.endsWith("/poll")) {
+                respond(credential(), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+            } else {
+                respond(
+                    """{"deviceCode":"dvc/1?a=b+c","userCode":"1234","authQRCode":"","verificationUrl":"","expiresIn":600000,"interval":1}""",
+                    HttpStatusCode.OK,
+                    headersOf(HttpHeaders.ContentType, "application/json"),
+                )
+            }
+        }
+        val auth = _DiscovrAuth("test-client-id", AuthConfig(storage = FakeAuthStorage()), engine)
+
+        val flow = auth.signInWithDeviceCode()
+        flow.completion.await()
+
+        assertTrue(seenPaths.contains("/auth/device-codes/dvc%2F1%3Fa%3Db%2Bc/poll"), "seen=$seenPaths")
+        auth.close()
     }
 
     @Test

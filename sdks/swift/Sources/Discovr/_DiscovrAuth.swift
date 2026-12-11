@@ -242,6 +242,8 @@ internal actor _DiscovrAuth {
     /// Monotonic epoch bumped on profile/session resets so superseded mints never apply.
     private var sessionEpoch = 0
     private var activeDeviceCodeTask: Task<Void, Error>?
+    private var activeDeviceCodePollID = 0
+    @TaskLocal internal static var currentRecoveryErrorBox: _DiscovrRecoveryErrorBox?
     private let urlSession: URLSession
 
     private let loopGuard: _RequestLoopGuard
@@ -261,6 +263,10 @@ internal actor _DiscovrAuth {
         // restore() is called explicitly by DiscovrClient.init after the
         // actor is fully constructed — this avoids the fire-and-forget Task
         // race where the actor may be used before stored tokens are loaded.
+    }
+
+    deinit {
+        activeDeviceCodeTask?.cancel()
     }
 
     // MARK: - Public surface
@@ -488,28 +494,54 @@ internal actor _DiscovrAuth {
     ///     (e.g. `"com.example.app://auth/callback"`). Must match the client ID
     ///     configuration on the server.
     ///   - presentationAnchor: The `ASPresentationAnchor` (window) to use.
+    /// Strict RFC 3986 unreserved characters (`ALPHA / DIGIT / "-" / "." / "_" / "~"`).
+    /// Encodes `&`, `=`, `+`, `?`, `/`, `#`, `%`, spaces, etc. — safe for both
+    /// query parameter values and single URL path segments.
+    private static let rfc3986Unreserved = CharacterSet(
+        charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
+    )
+
+    nonisolated internal static func urlEncodeComponent(_ value: String) -> String? {
+        value.addingPercentEncoding(withAllowedCharacters: rfc3986Unreserved)
+    }
+
+    nonisolated internal static func webAuthorizeURL(
+        basePath: String,
+        clientID: String,
+        redirectUri: String,
+        state: String,
+        codeChallenge: String,
+        demoMode: Bool
+    ) -> URL? {
+        guard let baseURL = URL(string: basePath),
+              let encodedClient = urlEncodeComponent(clientID),
+              let encodedRedirect = urlEncodeComponent(redirectUri),
+              let encodedState = urlEncodeComponent(state),
+              let encodedChallenge = urlEncodeComponent(codeChallenge) else {
+            return nil
+        }
+        let demoQueryParam = demoMode ? "&demo=true" : ""
+        let authorizeURLString = "\(baseURL)/auth/web/authorize?clientID=\(encodedClient)&redirectURL=\(encodedRedirect)&state=\(encodedState)&codeChallenge=\(encodedChallenge)&codeChallengeMethod=S256\(demoQueryParam)"
+        return URL(string: authorizeURLString)
+    }
+
     #if canImport(AuthenticationServices) && !os(tvOS)
     @available(iOS 13.0, macOS 10.15, *)
     public func signInWithWebAuth(
         redirectUri: String,
         presentationAnchor: ASPresentationAnchor
     ) async throws {
-        guard let baseURL = URL(string: config.basePath),
-              let encodedClient = clientID.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
-              let encodedRedirect = redirectUri.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) else {
-            throw AuthError.http(status: 0, message: "Invalid URL")
-        }
-
         let state = generateState()
         let pkce = Self.createPkcePair()
-        keychainSet(key("auth_state"), state)
-        guard let encodedState = state.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) else {
-            throw AuthError.http(status: 0, message: "Invalid URL")
-        }
 
-        let demoQueryParam = config.demoMode ? "&demo=true" : ""
-        let authorizeURLString = "\(baseURL)/auth/web/authorize?clientID=\(encodedClient)&redirectURL=\(encodedRedirect)&state=\(encodedState)&codeChallenge=\(pkce.challenge)&codeChallengeMethod=S256\(demoQueryParam)"
-        guard let authorizeURL = URL(string: authorizeURLString),
+        guard let authorizeURL = Self.webAuthorizeURL(
+            basePath: config.basePath,
+            clientID: clientID,
+            redirectUri: redirectUri,
+            state: state,
+            codeChallenge: pkce.challenge,
+            demoMode: config.demoMode
+        ),
               let callbackScheme = URL(string: redirectUri)?.scheme else {
             throw AuthError.http(status: 0, message: "Invalid redirect URI")
         }
@@ -544,7 +576,6 @@ internal actor _DiscovrAuth {
                     // redeemed and stored — resuming right after firing the Task
                     // would let a caller observe "success" before it was.
                     Task {
-                        self.clearAuthState()
                         do {
                             try await self.redeemAuthCode(code, verifier: pkce.verifier)
                             continuation.resume()
@@ -679,7 +710,14 @@ internal actor _DiscovrAuth {
         let initialInterval = Self.devicePollSeconds(json["interval"])
         let lifetime = expiresIn > 0 ? Double(expiresIn) / 1000 : Self.defaultDeviceCodeLifetimeSeconds
 
-        let pollTask = Task<Void, Error> {
+        let encodedDeviceCode = Self.urlEncodeComponent(deviceCode) ?? deviceCode
+        // Check cancellation after the network suspension and cancel any task
+        // installed concurrently before installing this flow's poll task.
+        try Task.checkCancellation()
+        activeDeviceCodeTask?.cancel()
+        activeDeviceCodePollID += 1
+        let pollID = activeDeviceCodePollID
+        let pollTask = Task<Void, Error> { [weak self] in
             do {
                 var interval = initialInterval
                 let deadline = Date().addingTimeInterval(lifetime)
@@ -688,38 +726,44 @@ internal actor _DiscovrAuth {
                 try await Task.sleep(nanoseconds: Self.nanoseconds(interval))
                 while true {
                     try Task.checkCancellation()
+                    guard let self else { throw AuthError.cancelled }
                     if Date() >= deadline {
-                        self.clearActiveDeviceCodeTask()
+                        await self.clearActiveDeviceCodeTask(id: pollID)
                         throw AuthError.deviceCodeExpired
                     }
                     let step: DevicePollStep
                     do {
                         let r = try await self.request(
                             method: "POST",
-                            path: "/auth/device-codes/\(deviceCode)/poll",
-                            body: self.pollBody(),
+                            path: "/auth/device-codes/\(encodedDeviceCode)/poll",
+                            body: await self.pollBody(),
                             bearer: nil
                         )
+                        try Task.checkCancellation()
                         let body = (try? JSONSerialization.jsonObject(with: r) as? [String: Any]) ?? [:]
                         step = Self.devicePollStep(body: body, currentInterval: interval)
+                    } catch is CancellationError {
+                        throw CancellationError()
                     } catch let err as AuthError {
+                        try Task.checkCancellation()
                         step = Self.devicePollStep(error: err, currentInterval: interval)
                         if case .wait = step, case .rateLimited = err {} else if case .wait = step {
-                            self.log("device-code poll error (will retry): \(err)")
+                            await self.log("device-code poll error (will retry): \(err)")
                         }
                     } catch {
                         // Cancelled mid-request, or a transient network failure.
                         try Task.checkCancellation()
-                        self.log("device-code poll error (will retry): \(error)")
+                        await self.log("device-code poll error (will retry): \(error)")
                         step = .wait(interval: interval, wait: interval)
                     }
                     switch step {
                     case .signedIn(let refreshToken):
-                        self.acceptRefreshToken(refreshToken)
-                        self.clearActiveDeviceCodeTask()
+                        try Task.checkCancellation()
+                        await self.acceptRefreshToken(refreshToken)
+                        await self.clearActiveDeviceCodeTask(id: pollID)
                         return
                     case .ended(let err):
-                        self.clearActiveDeviceCodeTask()
+                        await self.clearActiveDeviceCodeTask(id: pollID)
                         throw err
                     case .wait(let latest, let wait):
                         // A rate-limit wait is a one-off; the server's pace is the new normal.
@@ -739,7 +783,11 @@ internal actor _DiscovrAuth {
             pollTask.cancel()
         }
         let completion: @Sendable () async throws -> Void = {
-            try await pollTask.value
+            try await withTaskCancellationHandler {
+                try await pollTask.value
+            } onCancel: {
+                pollTask.cancel()
+            }
         }
 
         return DeviceCodeResult(
@@ -795,11 +843,15 @@ internal actor _DiscovrAuth {
         return .wait(interval: latest, wait: latest)
     }
 
-    /// Read a poll failure: a dead, declined or used code ends the flow; a 429
-    /// waits out its window; the rest are transient and retry.
+    /// Read a poll failure: a dead, declined, used, waitlisted, or legal-blocked
+    /// code ends the flow; a 429 waits out its window; the rest are transient and retry.
     static func devicePollStep(error: AuthError, currentInterval: Double) -> DevicePollStep {
         switch error {
-        case .deviceCodeExpired, .deviceCodeConsumed, .deviceCodeDenied:
+        case .deviceCodeExpired,
+             .deviceCodeConsumed,
+             .deviceCodeDenied,
+             .accessNotGranted,
+             .legalAcceptanceRequired:
             return .ended(error)
         case .rateLimited(let retryInSeconds):
             // Told to slow down: wait out the window instead of asking again into it.
@@ -815,13 +867,21 @@ internal actor _DiscovrAuth {
         return "/auth/device-codes?size=\(min(1000, max(100, qrSize)))"
     }
 
-    private func clearActiveDeviceCodeTask() {
+    private func clearActiveDeviceCodeTask(id: Int) {
+        if activeDeviceCodePollID == id {
+            activeDeviceCodeTask = nil
+        }
+    }
+
+    internal func cancelDeviceCodePoll() {
+        activeDeviceCodePollID += 1
+        activeDeviceCodeTask?.cancel()
         activeDeviceCodeTask = nil
     }
 
     /// Auto-recovery hook for session-tier requests. Pass every 401 response's
     /// raw body here — the actor decides what to do next.
-    public func handleSessionErrorBody(_ data: Data) async -> RecoveryAction {
+    public func handleSessionErrorBody(_ data: Data) async throws -> RecoveryAction {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             // Same fail-safe as request(): an unparseable body (e.g. an HTML
             // WAF/CDN block page) means we can't tell "session token expired"
@@ -837,10 +897,9 @@ internal actor _DiscovrAuth {
         switch (error, tokenKind) {
         case ("token-expired", "session"):
             sessionToken = nil; sessionExpiresAt = nil
-            do { return .retryWithBearer(try await ensureSessionToken()) }
-            catch { return .noOp }
+            return .retryWithBearer(try await ensureSessionToken())
 
-        case ("token-expired", "refresh"):
+        case ("token-expired", "refresh"), ("token-invalid", _):
             await endSession(lapseReason())
             return .signedOut
 
@@ -857,12 +916,11 @@ internal actor _DiscovrAuth {
     /// API (`getProfiles`, the session list, ...). Pass every 401 response's raw
     /// body here.
     ///
-    /// These calls carry the refresh token itself, so a 401 saying it expired has
-    /// nothing to recover with: the session ends. Without this, the first call
-    /// after a demo sandbox lapsed surfaced as a bare 401 while the client went on
-    /// reporting itself signed in; only the SDK's own requests recovered. Same two
-    /// cases as ``request(method:path:body:bearer:)``: a refresh-kind
-    /// `token-expired`, and a 401 whose body cannot be read.
+    /// These calls carry the refresh token itself, so a 401 saying it expired or
+    /// is invalid has nothing to recover with: the session ends. Without this,
+    /// the first call after a demo sandbox lapsed surfaced as a bare 401 while
+    /// the client went on reporting itself signed in; only the SDK's own requests
+    /// recovered.
     ///
     /// - Returns: `true` if the client was signed out.
     @discardableResult
@@ -871,7 +929,9 @@ internal actor _DiscovrAuth {
             await endSession(lapseReason())
             return true
         }
-        if json["error"] as? String == "token-expired", json["tokenKind"] as? String == "refresh" {
+        let error = json["error"] as? String
+        let tokenKind = json["tokenKind"] as? String
+        if error == "token-invalid" || (error == "token-expired" && tokenKind == "refresh") {
             await endSession(lapseReason())
             return true
         }
@@ -885,8 +945,8 @@ internal actor _DiscovrAuth {
             let id = UUID()
             stateContinuations[id] = continuation
             continuation.yield(currentAuthState())
-            continuation.onTermination = { @Sendable _ in
-                Task { await self.removeAuthContinuation(id) }
+            continuation.onTermination = { @Sendable [weak self] _ in
+                Task { await self?.removeAuthContinuation(id) }
             }
         }
     }
@@ -909,8 +969,8 @@ internal actor _DiscovrAuth {
                     snapshotId: snapshotId
                 )
             )
-            continuation.onTermination = { @Sendable _ in
-                Task { await self.removeSessionContinuation(id) }
+            continuation.onTermination = { @Sendable [weak self] _ in
+                Task { await self?.removeSessionContinuation(id) }
             }
         }
     }
@@ -929,8 +989,8 @@ internal actor _DiscovrAuth {
         AsyncStream { continuation in
             let id = UUID()
             snapshotContinuations[id] = continuation
-            continuation.onTermination = { @Sendable _ in
-                Task { await self.removeSnapshotContinuation(id) }
+            continuation.onTermination = { @Sendable [weak self] _ in
+                Task { await self?.removeSnapshotContinuation(id) }
             }
         }
     }
@@ -1052,6 +1112,18 @@ internal actor _DiscovrAuth {
     ) -> AuthError? {
         if status == 429 {
             return .rateLimited(retryInSeconds: retryAfterSeconds(response, body: data))
+        }
+        if status == 401 {
+            guard let data,
+                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                return .tokenInvalid
+            }
+            let error = json["error"] as? String
+            let tokenKind = json["tokenKind"] as? String
+            if error == "token-invalid" || (error == "token-expired" && tokenKind == "refresh") {
+                return .tokenInvalid
+            }
+            return nil
         }
         guard (status == 403 || status == 409), let data else {
             return nil
@@ -1192,7 +1264,7 @@ internal actor _DiscovrAuth {
                 }
                 let error = json["error"] as? String
                 let tokenKind = json["tokenKind"] as? String
-                if error == "token-expired" && tokenKind == "refresh" {
+                if error == "token-invalid" || (error == "token-expired" && tokenKind == "refresh") {
                     await endSession(lapseReason())
                     throw AuthError.tokenInvalid
                 }
@@ -1286,11 +1358,6 @@ internal actor _DiscovrAuth {
     }
     #endif
 
-    /// Clears the persisted `state` nonce after a successful (single-use) match.
-    private func clearAuthState() {
-        keychainSet(key("auth_state"), nil)
-    }
-
     /// Load persisted tokens from Keychain. Called once by `DiscovrClient.init`
     /// after the actor is constructed. Not thread-safe to call concurrently.
     internal func restore() {
@@ -1368,7 +1435,10 @@ internal actor _DiscovrAuth {
     nonisolated internal func sessionAPIConfiguration() -> DiscovrAPIConfiguration {
         DiscovrAPIConfiguration(
             basePath: config.basePath,
-            interceptor: DiscovrSessionInterceptor(auth: self)
+            interceptor: DiscovrSessionInterceptor(
+                auth: self,
+                recoveryErrorBox: Self.currentRecoveryErrorBox
+            )
         )
     }
 
@@ -1395,18 +1465,94 @@ internal actor _DiscovrAuth {
 
     // MARK: - Keychain helpers
 
+    internal static let keychainService = "media.discovr.sdk"
+
+    #if canImport(Security)
+    /// Reads a legacy unscoped Keychain item (pre-`media.discovr.sdk` installs where
+    /// `kSecAttrService` was omitted). Queries without `kSecAttrService` and filters
+    /// strictly to items whose service attribute is missing or empty so both macOS
+    /// file-based Keychain (absent `svce`) and iOS/tvOS Data Protection Keychain
+    /// (`svce == ""`) match without touching any other service's entries.
+    internal func legacyKeychainCopy(_ key: String) -> String? {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrAccount as String: key,
+            kSecReturnAttributes as String: true,
+            kSecReturnPersistentRef as String: true,
+            kSecMatchLimit as String: kSecMatchLimitAll,
+        ]
+        var result: AnyObject?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+              let items = result as? [[String: Any]] else {
+            return nil
+        }
+        for item in items {
+            let service = item[kSecAttrService as String] as? String ?? ""
+            guard service.isEmpty, let ref = item[kSecValuePersistentRef as String] else { continue }
+            var dataResult: AnyObject?
+            let dataQuery: [String: Any] = [
+                kSecValuePersistentRef as String: ref,
+                kSecReturnData as String: true,
+            ]
+            if SecItemCopyMatching(dataQuery as CFDictionary, &dataResult) == errSecSuccess,
+               let data = dataResult as? Data {
+                return String(data: data, encoding: .utf8)
+            }
+        }
+        return nil
+    }
+
+    /// Removes any legacy unscoped Keychain items for `key` (absent or empty `svce`).
+    private func legacyKeychainDelete(_ key: String) {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrAccount as String: key,
+            kSecReturnAttributes as String: true,
+            kSecReturnPersistentRef as String: true,
+            kSecMatchLimit as String: kSecMatchLimitAll,
+        ]
+        var result: AnyObject?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+              let items = result as? [[String: Any]] else {
+            return
+        }
+        for item in items {
+            let service = item[kSecAttrService as String] as? String ?? ""
+            guard service.isEmpty else { continue }
+            if let ref = item[kSecValuePersistentRef as String] {
+                SecItemDelete([kSecValuePersistentRef as String: ref] as CFDictionary)
+            } else {
+                SecItemDelete([
+                    kSecClass as String: kSecClassGenericPassword,
+                    kSecAttrService as String: "",
+                    kSecAttrAccount as String: key,
+                ] as CFDictionary)
+            }
+        }
+    }
+    #endif
+
     internal func keychainGet(_ key: String) -> String? {
         #if canImport(Security)
-        let q: [String: Any] = [
+        let scopedQuery: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: Self.keychainService,
             kSecAttrAccount as String: key,
             kSecReturnData as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne,
         ]
         var result: AnyObject?
-        let status = SecItemCopyMatching(q as CFDictionary, &result)
-        guard status == errSecSuccess, let data = result as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
+        if SecItemCopyMatching(scopedQuery as CFDictionary, &result) == errSecSuccess,
+           let data = result as? Data {
+            return String(data: data, encoding: .utf8)
+        }
+        // Fallback for pre-service-scoped installs: read and migrate into the scoped
+        // `ThisDeviceOnly` entry while purging the legacy unscoped copy.
+        if let legacyValue = legacyKeychainCopy(key) {
+            _ = keychainSetThisDeviceOnly(key, legacyValue)
+            return legacyValue
+        }
+        return nil
         #else
         return nil
         #endif
@@ -1418,6 +1564,7 @@ internal actor _DiscovrAuth {
         #if canImport(Security)
         let baseQuery: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: Self.keychainService,
             kSecAttrAccount as String: key,
         ]
         SecItemDelete(baseQuery as CFDictionary)
@@ -1425,7 +1572,12 @@ internal actor _DiscovrAuth {
         var add = baseQuery
         add[kSecValueData as String] = data
         add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
+        let status = SecItemAdd(add as CFDictionary, nil)
+        if status == errSecSuccess {
+            legacyKeychainDelete(key)
+            return true
+        }
+        return false
         #else
         return false
         #endif
@@ -1435,14 +1587,46 @@ internal actor _DiscovrAuth {
         #if canImport(Security)
         let baseQuery: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: Self.keychainService,
             kSecAttrAccount as String: key,
         ]
         SecItemDelete(baseQuery as CFDictionary)
-        guard let value, let data = value.data(using: .utf8) else { return }
+        guard let value else {
+            legacyKeychainDelete(key)
+            return
+        }
+        guard let data = value.data(using: .utf8) else { return }
         var add = baseQuery
         add[kSecValueData as String] = data
-        SecItemAdd(add as CFDictionary, nil)
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        if SecItemAdd(add as CFDictionary, nil) == errSecSuccess {
+            legacyKeychainDelete(key)
+        }
         #endif
+    }
+}
+
+// MARK: - Per-call recovery error box
+
+/// Thread-safe slot carrying a typed error thrown by `handleSessionErrorBody`
+/// out of `DiscovrSessionInterceptor.retry` (which can only return `.dontRetry`)
+/// back to `_DiscovrClientBase._call`.
+internal final class _DiscovrRecoveryErrorBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var error: Error?
+
+    func set(_ error: Error) {
+        lock.lock()
+        self.error = error
+        lock.unlock()
+    }
+
+    func take() -> Error? {
+        lock.lock()
+        let current = self.error
+        self.error = nil
+        lock.unlock()
+        return current
     }
 }
 
@@ -1450,8 +1634,12 @@ internal actor _DiscovrAuth {
 
 final class DiscovrSessionInterceptor: OpenAPIInterceptor, @unchecked Sendable {
     private let auth: _DiscovrAuth
+    private let recoveryErrorBox: _DiscovrRecoveryErrorBox?
 
-    init(auth: _DiscovrAuth) { self.auth = auth }
+    init(auth: _DiscovrAuth, recoveryErrorBox: _DiscovrRecoveryErrorBox? = nil) {
+        self.auth = auth
+        self.recoveryErrorBox = recoveryErrorBox
+    }
 
     public func intercept<T>(urlRequest: URLRequest, urlSession: URLSessionProtocol, requestBuilder: RequestBuilder<T>, completion: @escaping (Result<URLRequest, Error>) -> Void) {
         // `OpenAPIInterceptor` (generator-owned) declares `completion` without
@@ -1482,33 +1670,33 @@ final class DiscovrSessionInterceptor: OpenAPIInterceptor, @unchecked Sendable {
         // window. `_DiscovrClientBase._call` converts the surfaced
         // `ErrorResponse` into `AuthError.rateLimited(retryInSeconds:)` across
         // every tier (session, identity, and public).
-        guard let statusCode = (response as? HTTPURLResponse)?.statusCode, statusCode == 401, let data = data else {
+        guard let statusCode = (response as? HTTPURLResponse)?.statusCode, statusCode == 401 else {
             completion(.dontRetry)
             return
         }
+        let bodyData = data ?? Data()
         nonisolated(unsafe) let completion = completion
         Task {
-            let action = await auth.handleSessionErrorBody(data)
-            switch action {
-            case .retryWithBearer:
-                // The next intercept call will fetch a fresh bearer automatically.
-                completion(.retry)
-            case .signedOut:
-                // `handleSessionErrorBody` already called `auth.signOut()` — local
-                // state and Keychain are cleared and `emit()`/`emitSession()` have
-                // fired, so `authStateStream`/`sessionStateStream` subscribers see
-                // the sign-out immediately. Unlike the TypeScript and Kotlin SDKs,
-                // there is no way to make the *thrown* error a typed `AuthError`
-                // here: `OpenAPIInterceptorRetry` (generated infrastructure, not
-                // hand-maintained) is a bare `retry`/`dontRetry` enum with no slot
-                // for a custom error — choosing `.dontRetry` always surfaces the
-                // generated runtime's generic `ErrorResponse`, regardless of what
-                // this interceptor does. Making the thrown error typed here would
-                // need a change to the openapi-generator Swift template itself
-                // (`OpenAPIInterceptorRetry` gaining an `.dontRetry(Error)` case or
-                // similar), not something fixable from this file alone.
-                completion(.dontRetry)
-            default:
+            do {
+                let action = try await auth.handleSessionErrorBody(bodyData)
+                switch action {
+                case .retryWithBearer:
+                    // The next intercept call will fetch a fresh bearer automatically.
+                    completion(.retry)
+                case .signedOut:
+                    // `handleSessionErrorBody` already called `endSession(...)`,
+                    // and `_DiscovrClientBase._call` maps the surfaced 401 to
+                    // `AuthError.tokenInvalid` via `_DiscovrAuth.typedApiError`.
+                    completion(.dontRetry)
+                default:
+                    completion(.dontRetry)
+                }
+            } catch {
+                // Surface typed AuthError (e.g. legalAcceptanceRequired,
+                // accessNotGranted, rateLimited, tokenInvalid) back through
+                // `_DiscovrClientBase._call` instead of letting it collapse to
+                // the original 401 `ErrorResponse`.
+                recoveryErrorBox?.set(error)
                 completion(.dontRetry)
             }
         }
@@ -1539,17 +1727,17 @@ final class DiscovrIdentityInterceptor: OpenAPIInterceptor, @unchecked Sendable 
 
     public func retry<T>(urlRequest: URLRequest, urlSession: URLSessionProtocol, requestBuilder: RequestBuilder<T>, data: Data?, response: URLResponse?, error: Error, completion: @escaping (OpenAPIInterceptorRetry) -> Void) {
         // A refresh-token 401 ends the session; nothing here can be retried.
-        // As with the session interceptor, the *thrown* error stays the generated
-        // runtime's generic `ErrorResponse` (`OpenAPIInterceptorRetry` has no slot
-        // for a custom one) — the guarantee is that `authStateStream` reports the
-        // sign-out, with its reason, instead of the client staying "signed in".
-        guard let statusCode = (response as? HTTPURLResponse)?.statusCode, statusCode == 401, let data = data else {
+        // `handleIdentityErrorBody` calls `endSession(...)` so `authStateStream`
+        // reports the sign-out, and `_DiscovrClientBase._call` maps the surfaced
+        // 401 to `AuthError.tokenInvalid` via `_DiscovrAuth.typedApiError`.
+        guard let statusCode = (response as? HTTPURLResponse)?.statusCode, statusCode == 401 else {
             completion(.dontRetry)
             return
         }
+        let bodyData = data ?? Data()
         nonisolated(unsafe) let completion = completion
         Task {
-            await auth.handleIdentityErrorBody(data)
+            await auth.handleIdentityErrorBody(bodyData)
             completion(.dontRetry)
         }
     }

@@ -501,6 +501,14 @@ describe("_DiscovrAuth web sign-in (authorization code with PKCE)", () => {
 			expect(auth.isSignedIn()).toBe(false);
 		});
 
+		it("raises AccessNotGrantedError when the callback reports access-not-granted", async () => {
+			const { auth, state } = await startRedirect();
+			browser.win.location.search = `?error=access-not-granted&state=${state}`;
+
+			await expect(auth.handleRedirectResult()).rejects.toBeInstanceOf(AccessNotGrantedError);
+			expect(auth.isSignedIn()).toBe(false);
+		});
+
 		it("raises the typed error for a failed redemption and does not sign in", async () => {
 			fetchMock.mockResolvedValueOnce(jsonResponse({ error: "code-verifier-invalid" }, false, 401));
 			const { auth, state } = await startRedirect();
@@ -724,6 +732,20 @@ describe("_DiscovrAuth web sign-in (authorization code with PKCE)", () => {
 			});
 
 			await expect(pending).rejects.toMatchObject({ name: "ClientNotFoundError" });
+		});
+
+		it("fails with AccessNotGrantedError when the popup reports access-not-granted", async () => {
+			const auth = new _DiscovrAuth("my-client-id");
+			const pending = auth.signInWithPopup();
+			await popupReady();
+
+			browser.message({
+				error: "access-not-granted",
+				state: authorizeUrl().searchParams.get("state"),
+			});
+
+			await expect(pending).rejects.toBeInstanceOf(AccessNotGrantedError);
+			expect(auth.isSignedIn()).toBe(false);
 		});
 
 		it("does not sign in if the code cannot be redeemed", async () => {
@@ -1260,8 +1282,58 @@ describe("_DiscovrAuth lapsed credential", () => {
 		expect(auth.isSignedIn()).toBe(false);
 	});
 
-	it("leaves a 401 that is not about the refresh token alone", async () => {
-		fetchMock.mockImplementation(async () => res(401, { error: "token-invalid" }));
+	it("signs out and throws TokenInvalidError on 401 token-invalid (identity, session, and mint paths)", async () => {
+		fetchMock.mockImplementation(async (url: string) => {
+			if (new URL(url).pathname === "/auth/session") return res(200, {});
+			return res(401, { error: "token-invalid" });
+		});
+
+		// Identity path
+		const idAuth = new _DiscovrAuth("my-client-id");
+		(idAuth as unknown as { refreshToken: string }).refreshToken = "rt_real";
+		const idSeen = states(idAuth);
+		await expect(idAuth.identityApi().getProfiles()).rejects.toMatchObject({
+			name: "TokenInvalidError",
+		});
+		expect(idAuth.isSignedIn()).toBe(false);
+		expect(idSeen[idSeen.length - 1]).toEqual({ signedIn: false, reason: "session-expired" });
+
+		// Proactive mint path
+		const mintAuth = new _DiscovrAuth("my-client-id");
+		(mintAuth as unknown as { refreshToken: string }).refreshToken = "rt_real";
+		const mintSeen = states(mintAuth);
+		await expect(mintAuth.selectProfile("profile-1")).rejects.toMatchObject({
+			name: "TokenInvalidError",
+		});
+		expect(mintAuth.isSignedIn()).toBe(false);
+		expect(mintSeen[mintSeen.length - 1]).toEqual({ signedIn: false, reason: "session-expired" });
+
+		// Session reactive path
+		const sessAuth = new _DiscovrAuth("my-client-id");
+		(sessAuth as unknown as { refreshToken: string }).refreshToken = "rt_real";
+		const sessSeen = states(sessAuth);
+		const handleSessionResponse = (
+			sessAuth as unknown as {
+				handleSessionResponse: (context: {
+					response: Response;
+					init: RequestInit;
+					url: string;
+				}) => Promise<Response | undefined>;
+			}
+		).handleSessionResponse.bind(sessAuth);
+		await expect(
+			handleSessionResponse({
+				response: res(401, { error: "token-invalid" }),
+				init: { method: "GET" },
+				url: "https://api.discovr.media/pages/abc/rows",
+			}),
+		).rejects.toMatchObject({ name: "TokenInvalidError" });
+		expect(sessAuth.isSignedIn()).toBe(false);
+		expect(sessSeen[sessSeen.length - 1]).toEqual({ signedIn: false, reason: "session-expired" });
+	});
+
+	it("leaves a 401 that is not about token validity alone", async () => {
+		fetchMock.mockImplementation(async () => res(401, { error: "wrong-token-kind" }));
 		const auth = new _DiscovrAuth("my-client-id");
 		(auth as unknown as { refreshToken: string }).refreshToken = "rt_real";
 
@@ -1628,6 +1700,56 @@ describe("_DiscovrAuth device-code sign-in", () => {
 			await jest.advanceTimersByTimeAsync(5_000);
 
 			await expect(result.completion).rejects.toBeInstanceOf(DeviceCodeExpiredError);
+		});
+
+		it("ends immediately with DeviceCodeExpiredError on 404 device-code-not-found without retrying", async () => {
+			fetchMock.mockResolvedValueOnce(jsonResponse({ error: "device-code-not-found" }, false, 404));
+			const result = await new _DiscovrAuth("my-client-id").signInWithDeviceCode();
+
+			await jest.advanceTimersByTimeAsync(5_000);
+
+			await expect(result.completion).rejects.toBeInstanceOf(DeviceCodeExpiredError);
+			await jest.advanceTimersByTimeAsync(60_000);
+			expect(polls()).toBe(1);
+		});
+
+		it("ends immediately with AccessNotGrantedError on 403 access-not-granted without retrying", async () => {
+			fetchMock.mockResolvedValueOnce(jsonResponse({ error: "access-not-granted" }, false, 403));
+			const result = await new _DiscovrAuth("my-client-id").signInWithDeviceCode();
+
+			await jest.advanceTimersByTimeAsync(5_000);
+
+			await expect(result.completion).rejects.toBeInstanceOf(AccessNotGrantedError);
+			await jest.advanceTimersByTimeAsync(60_000);
+			expect(polls()).toBe(1);
+		});
+
+		it("ends immediately with LegalAcceptanceRequiredError on 403 legal-acceptance-required without retrying", async () => {
+			fetchMock.mockResolvedValueOnce(
+				jsonResponse({ error: "legal-acceptance-required" }, false, 403),
+			);
+			const result = await new _DiscovrAuth("my-client-id").signInWithDeviceCode();
+
+			await jest.advanceTimersByTimeAsync(5_000);
+
+			await expect(result.completion).rejects.toBeInstanceOf(LegalAcceptanceRequiredError);
+			await jest.advanceTimersByTimeAsync(60_000);
+			expect(polls()).toBe(1);
+		});
+
+		it("cancels an active device-code poll when close() is called", async () => {
+			fetchMock.mockResolvedValue(jsonResponse({ status: "pending", interval: 5 }));
+			const auth = new _DiscovrAuth("my-client-id");
+			const result = await auth.signInWithDeviceCode();
+
+			await jest.advanceTimersByTimeAsync(5_000);
+			expect(polls()).toBe(1);
+
+			auth.close();
+
+			await expect(result.completion).rejects.toBeInstanceOf(AuthCancelledError);
+			await jest.advanceTimersByTimeAsync(60_000);
+			expect(polls()).toBe(1);
 		});
 
 		it("ends with DeviceCodeExpiredError when the code's own lifetime passes", async () => {

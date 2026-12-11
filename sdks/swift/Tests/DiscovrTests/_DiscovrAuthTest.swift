@@ -45,8 +45,14 @@ final class DiscovrAuthTest: XCTestCase {
         XCTAssertEqual(step, .wait(interval: 5, wait: 5))
     }
 
-    func testADeclinedExpiredOrUsedCodeEndsTheFlowWithItsTypedError() {
-        for err in [AuthError.deviceCodeDenied, .deviceCodeExpired, .deviceCodeConsumed] {
+    func testADeclinedExpiredUsedWaitlistedOrLegalBlockedCodeEndsTheFlowWithItsTypedError() {
+        for err in [
+            AuthError.deviceCodeDenied,
+            .deviceCodeExpired,
+            .deviceCodeConsumed,
+            .accessNotGranted,
+            .legalAcceptanceRequired,
+        ] {
             XCTAssertEqual(_DiscovrAuth.devicePollStep(error: err, currentInterval: 5), .ended(err))
         }
     }
@@ -189,6 +195,34 @@ final class DiscovrAuthTest: XCTestCase {
         XCTAssertEqual(error, .clientNotFound)
     }
 
+    func testParseWebAuthCallbackMapsAccessNotGranted() {
+        let url = URL(string: "myapp://callback?error=access-not-granted&state=xyz")!
+
+        guard case .failure(let error) = auth().parseWebAuthCallback(url, expectedState: "xyz") else {
+            return XCTFail("expected failure")
+        }
+        XCTAssertEqual(error, .accessNotGranted)
+    }
+
+    func testWebAuthorizeURLEncodesReservedQueryValueCharacters() {
+        let redirect = "myapp://auth/callback?foo=1&bar=a+b"
+        let url = _DiscovrAuth.webAuthorizeURL(
+            basePath: "https://api.discovr.media",
+            clientID: "cid&x=1+2?3",
+            redirectUri: redirect,
+            state: "state123",
+            codeChallenge: "challenge123",
+            demoMode: false
+        )
+        XCTAssertNotNil(url)
+        let rawQuery = url?.query ?? ""
+        XCTAssertTrue(rawQuery.contains("redirectURL=myapp%3A%2F%2Fauth%2Fcallback%3Ffoo%3D1%26bar%3Da%2Bb"), rawQuery)
+        XCTAssertTrue(rawQuery.contains("clientID=cid%26x%3D1%2B2%3F3"), rawQuery)
+        let items = URLComponents(url: url!, resolvingAgainstBaseURL: false)?.queryItems
+        XCTAssertEqual(items?.first(where: { $0.name == "redirectURL" })?.value, redirect)
+        XCTAssertEqual(items?.first(where: { $0.name == "clientID" })?.value, "cid&x=1+2?3")
+    }
+
     func testParseWebAuthCallbackDoesNotBelieveACredentialInTheLink() {
         // The old contract delivered the refresh token here. It never will again.
         let url = URL(string: "myapp://callback?refreshToken=rt_smuggled&state=xyz")!
@@ -312,6 +346,34 @@ final class DiscovrAuthTest: XCTestCase {
             response: nil
         )
         XCTAssertNil(notFound)
+
+        let tokenInvalid = _DiscovrAuth.typedApiError(
+            status: 401,
+            data: Data(#"{"error":"token-invalid"}"#.utf8),
+            response: nil
+        )
+        XCTAssertEqual(tokenInvalid, .tokenInvalid)
+
+        let refreshExpired = _DiscovrAuth.typedApiError(
+            status: 401,
+            data: Data(#"{"error":"token-expired","tokenKind":"refresh"}"#.utf8),
+            response: nil
+        )
+        XCTAssertEqual(refreshExpired, .tokenInvalid)
+
+        let html401 = _DiscovrAuth.typedApiError(
+            status: 401,
+            data: Data("<html>blocked</html>".utf8),
+            response: nil
+        )
+        XCTAssertEqual(html401, .tokenInvalid)
+
+        let wrongTokenKind = _DiscovrAuth.typedApiError(
+            status: 401,
+            data: Data(#"{"error":"wrong-token-kind"}"#.utf8),
+            response: nil
+        )
+        XCTAssertNil(wrongTokenKind)
     }
 
     func testAuthErrorDoesNotEchoUnknownMachineCodes() {
@@ -409,10 +471,30 @@ final class DiscovrAuthTest: XCTestCase {
         XCTAssertFalse(isSignedIn)
     }
 
+    func testATokenInvalid401SignsTheClientOutOnIdentityAndSessionPaths() async throws {
+        let tokenInvalid = Data(#"{"error":"token-invalid"}"#.utf8)
+
+        let idAuth = await signedInAuth()
+        let idSignedOut = await idAuth.handleIdentityErrorBody(tokenInvalid)
+        XCTAssertTrue(idSignedOut)
+        let idState = await currentState(idAuth)
+        XCTAssertEqual(idState?.signedIn, false)
+        XCTAssertEqual(idState?.signOutReason, .sessionExpired)
+
+        let sessAuth = await signedInAuth()
+        let action = try await sessAuth.handleSessionErrorBody(tokenInvalid)
+        if case .signedOut = action {} else {
+            XCTFail("expected .signedOut, got \(action)")
+        }
+        let sessState = await currentState(sessAuth)
+        XCTAssertEqual(sessState?.signedIn, false)
+        XCTAssertEqual(sessState?.signOutReason, .sessionExpired)
+    }
+
     func testAUnauthorizedThatIsNotAboutTheRefreshTokenLeavesTheClientSignedIn() async {
         let a = await signedInAuth()
 
-        let signedOut = await a.handleIdentityErrorBody(Data(#"{"error":"token-invalid"}"#.utf8))
+        let signedOut = await a.handleIdentityErrorBody(Data(#"{"error":"wrong-token-kind"}"#.utf8))
 
         XCTAssertFalse(signedOut)
         let state = await currentState(a)
@@ -853,6 +935,345 @@ final class DiscovrAuthTest: XCTestCase {
         XCTAssertNil(profileAfter)
         XCTAssertFalse(hasActiveAfter)
         XCTAssertNil(snapAfter)
+        await cleanUp(auth, prefix: prefix)
+    }
+
+    func testHandleSessionErrorBodyPropagatesEnsureSessionTokenErrors() async throws {
+        let prefix = "test_\(UUID().uuidString)_"
+        let session = StubURLProtocol.makeSession { request in
+            let data = Data(#"{"error":"rate-limited","retryAfterSeconds":25}"#.utf8)
+            let response = HTTPURLResponse(
+                url: request.url!,
+                statusCode: 429,
+                httpVersion: nil,
+                headerFields: ["Content-Type": "application/json", "Retry-After": "25"]
+            )!
+            return (response, data)
+        }
+
+        let auth = _DiscovrAuth(
+            clientID: "test-client-id",
+            config: AuthConfig(basePath: "https://stub.discovr.test", storagePrefix: prefix, rememberProfile: true),
+            urlSession: session
+        )
+        await auth.keychainSet("\(prefix)refresh_token", "rt_existing")
+        await auth.keychainSet("\(prefix)active_profile_id", "profile-1")
+        await auth.keychainSet("\(prefix)session_token", "st_old")
+        await auth.keychainSet("\(prefix)session_expires_at", "9999999999")
+        await auth.restore()
+
+        do {
+            _ = try await auth.handleSessionErrorBody(
+                Data(#"{"error":"token-expired","tokenKind":"session"}"#.utf8)
+            )
+            XCTFail("expected rateLimited error to propagate")
+        } catch let err as AuthError {
+            XCTAssertEqual(err, .rateLimited(retryInSeconds: 25))
+        }
+        await cleanUp(auth, prefix: prefix)
+    }
+
+    func testDeviceCodePollEncodesDeviceCodeAndStopsOn404NotFound() async throws {
+        let prefix = "test_\(UUID().uuidString)_"
+        final class Counter: @unchecked Sendable {
+            private let lock = NSLock()
+            var pollPaths: [String] = []
+            func append(_ path: String) {
+                lock.lock(); pollPaths.append(path); lock.unlock()
+            }
+        }
+        let counter = Counter()
+        let session = StubURLProtocol.makeSession { request in
+            let rawPath = request.url?.absoluteString ?? ""
+            if rawPath.hasSuffix("/poll") {
+                counter.append(rawPath)
+                let data = Data(#"{"error":"device-code-not-found"}"#.utf8)
+                let response = HTTPURLResponse(
+                    url: request.url!,
+                    statusCode: 404,
+                    httpVersion: nil,
+                    headerFields: ["Content-Type": "application/json"]
+                )!
+                return (response, data)
+            }
+            let payload: [String: Any] = [
+                "deviceCode": "dvc/1?a=b+c",
+                "userCode": "1234",
+                "authQRCode": "",
+                "verificationUrl": "https://discovr.media/tv-auth",
+                "expiresIn": 600_000,
+                "interval": 0.01,
+            ]
+            let data = try JSONSerialization.data(withJSONObject: payload)
+            let response = HTTPURLResponse(
+                url: request.url!,
+                statusCode: 200,
+                httpVersion: nil,
+                headerFields: ["Content-Type": "application/json"]
+            )!
+            return (response, data)
+        }
+
+        let auth = _DiscovrAuth(
+            clientID: "test-client-id",
+            config: AuthConfig(basePath: "https://stub.discovr.test", storagePrefix: prefix),
+            urlSession: session
+        )
+        let flow = try await auth.signInWithDeviceCode()
+        do {
+            try await flow.completion()
+            XCTFail("expected deviceCodeExpired")
+        } catch let err as AuthError {
+            XCTAssertEqual(err, .deviceCodeExpired)
+        }
+        XCTAssertEqual(counter.pollPaths, ["https://stub.discovr.test/auth/device-codes/dvc%2F1%3Fa%3Db%2Bc/poll"])
+        await auth.keychainSet("\(prefix)device_id", nil)
+    }
+
+    func testDeviceCodePollDoesNotRetainAuthActorStrongly() async throws {
+        let prefix = "test_\(UUID().uuidString)_"
+        let session = StubURLProtocol.makeSession { request in
+            let payload: [String: Any] = [
+                "deviceCode": "dvc_retain",
+                "userCode": "1234",
+                "authQRCode": "",
+                "verificationUrl": "https://discovr.media/tv-auth",
+                "expiresIn": 600_000,
+                "interval": 60,
+            ]
+            let data = try JSONSerialization.data(withJSONObject: payload)
+            let response = HTTPURLResponse(
+                url: request.url!,
+                statusCode: 200,
+                httpVersion: nil,
+                headerFields: ["Content-Type": "application/json"]
+            )!
+            return (response, data)
+        }
+
+        weak var weakAuth: _DiscovrAuth?
+        var flow: DeviceCodeResult?
+        do {
+            let auth = _DiscovrAuth(
+                clientID: "test-client-id",
+                config: AuthConfig(basePath: "https://stub.discovr.test", storagePrefix: prefix),
+                urlSession: session
+            )
+            weakAuth = auth
+            flow = try await auth.signInWithDeviceCode()
+        }
+        // `auth` left scope while `pollTask` is sleeping on a 60s interval.
+        // Because `pollTask` captures `[weak self]`, `auth` must deallocate
+        // immediately (and its `deinit` cancels `pollTask`).
+        XCTAssertNil(weakAuth)
+        do {
+            try await flow?.completion()
+            XCTFail("expected cancellation on deinit")
+        } catch let err as AuthError {
+            XCTAssertEqual(err, .cancelled)
+        }
+    }
+
+    #if canImport(Security)
+    func testLegacyUnscopedKeychainItemMigratesAndDeletesOnSignOut() async {
+        let prefix = "test_\(UUID().uuidString)_"
+        let key = "\(prefix)refresh_token"
+        let legacyAdd: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrAccount as String: key,
+            kSecValueData as String: Data("rt_legacy_unscoped".utf8),
+        ]
+        SecItemDelete([
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrAccount as String: key,
+        ] as CFDictionary)
+        let status = SecItemAdd(legacyAdd as CFDictionary, nil)
+        XCTAssertEqual(status, errSecSuccess)
+
+        let auth = _DiscovrAuth(
+            clientID: "test-client-id",
+            config: AuthConfig(basePath: "https://stub.discovr.test", storagePrefix: prefix)
+        )
+        await auth.restore()
+        let signedIn = await auth.isSignedIn
+        XCTAssertTrue(signedIn)
+
+        // Confirm migrated to scoped service and no legacy unscoped copy remains.
+        let scopedRead: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: _DiscovrAuth.keychainService,
+            kSecAttrAccount as String: key,
+            kSecReturnData as String: true,
+        ]
+        var scopedResult: AnyObject?
+        XCTAssertEqual(SecItemCopyMatching(scopedRead as CFDictionary, &scopedResult), errSecSuccess)
+        XCTAssertEqual(scopedResult as? Data, Data("rt_legacy_unscoped".utf8))
+        let legacyRemaining = await auth.legacyKeychainCopy(key)
+        XCTAssertNil(legacyRemaining, "legacy unscoped copy must be removed after successful migration")
+
+        // Sign out deletes both scoped and legacy entries.
+        await auth.signOut()
+        let after = await auth.keychainGet(key)
+        XCTAssertNil(after)
+        await cleanUp(auth, prefix: prefix)
+    }
+    #endif
+
+    func testSessionInterceptorCapturesReMintAuthErrorIntoRecoveryBox() async {
+        let prefix = "test_\(UUID().uuidString)_"
+        let session = StubURLProtocol.makeSession { request in
+            let data = Data(#"{"error":"legal-acceptance-required"}"#.utf8)
+            let response = HTTPURLResponse(
+                url: request.url!,
+                statusCode: 403,
+                httpVersion: nil,
+                headerFields: ["Content-Type": "application/json"]
+            )!
+            return (response, data)
+        }
+        let auth = _DiscovrAuth(
+            clientID: "test-client-id",
+            config: AuthConfig(basePath: "https://stub.discovr.test", storagePrefix: prefix, rememberProfile: true),
+            urlSession: session
+        )
+        await auth.keychainSet("\(prefix)refresh_token", "rt_existing")
+        await auth.keychainSet("\(prefix)active_profile_id", "profile-1")
+        await auth.keychainSet("\(prefix)session_token", "st_old")
+        await auth.keychainSet("\(prefix)session_expires_at", "9999999999")
+        await auth.restore()
+
+        let box = _DiscovrRecoveryErrorBox()
+        let interceptor = DiscovrSessionInterceptor(auth: auth, recoveryErrorBox: box)
+        let req = URLRequest(url: URL(string: "https://stub.discovr.test/pages/home")!)
+        let resp = HTTPURLResponse(
+            url: req.url!,
+            statusCode: 401,
+            httpVersion: nil,
+            headerFields: ["Content-Type": "application/json"]
+        )!
+        let body = Data(#"{"error":"token-expired","tokenKind":"session"}"#.utf8)
+        let dummyBuilder = URLSessionRequestBuilder<Void>(method: "GET", URLString: req.url!.absoluteString, parameters: nil, headers: [:], requiresAuthentication: true)
+
+        let didDeclineRetry: Bool = await withCheckedContinuation { cont in
+            interceptor.retry(
+                urlRequest: req,
+                urlSession: URLSession.shared,
+                requestBuilder: dummyBuilder,
+                data: body,
+                response: resp,
+                error: ErrorResponse.error(401, body, resp, NSError(domain: "test", code: 401))
+            ) { retryDecision in
+                if case .dontRetry = retryDecision {
+                    cont.resume(returning: true)
+                } else {
+                    cont.resume(returning: false)
+                }
+            }
+        }
+        XCTAssertTrue(didDeclineRetry, "expected .dontRetry when re-mint throws")
+        XCTAssertEqual(box.take() as? AuthError, .legalAcceptanceRequired)
+        await cleanUp(auth, prefix: prefix)
+    }
+
+    func testProactiveInterceptFailureUnwrapsTypedAuthErrorInClientCall() async throws {
+        let prefix = "test_\(UUID().uuidString)_"
+        let session = StubURLProtocol.makeSession { request in
+            let data = Data(#"{"error":"legal-acceptance-required"}"#.utf8)
+            let response = HTTPURLResponse(
+                url: request.url!,
+                statusCode: 403,
+                httpVersion: nil,
+                headerFields: ["Content-Type": "application/json"]
+            )!
+            return (response, data)
+        }
+        let auth = _DiscovrAuth(
+            clientID: "test-client-id",
+            config: AuthConfig(basePath: "https://stub.discovr.test", storagePrefix: prefix, rememberProfile: true),
+            urlSession: session
+        )
+        await auth.keychainSet("\(prefix)refresh_token", "rt_existing")
+        await auth.keychainSet("\(prefix)active_profile_id", "profile-1")
+        // Expiring session triggers proactive mint inside DiscovrSessionInterceptor.intercept.
+        await auth.keychainSet("\(prefix)session_token", "st_expiring")
+        await auth.keychainSet("\(prefix)session_expires_at", "1")
+        await auth.restore()
+
+        let interceptor = DiscovrSessionInterceptor(auth: auth)
+        let req = URLRequest(url: URL(string: "https://stub.discovr.test/pages/home")!)
+        let dummyBuilder = URLSessionRequestBuilder<Void>(method: "GET", URLString: req.url!.absoluteString, parameters: nil, headers: [:], requiresAuthentication: true)
+
+        let interceptedError: Error? = await withCheckedContinuation { cont in
+            interceptor.intercept(urlRequest: req, urlSession: URLSession.shared, requestBuilder: dummyBuilder) { result in
+                if case .failure(let err) = result {
+                    cont.resume(returning: err)
+                } else {
+                    cont.resume(returning: nil)
+                }
+            }
+        }
+        let underlying = try XCTUnwrap(interceptedError)
+        XCTAssertEqual(underlying as? AuthError, .legalAcceptanceRequired)
+
+        // Verify `_DiscovrClientBase._call` unwraps `ErrorResponse.error(415, nil, nil, underlying)`
+        // produced by URLSessionRequestBuilder.execute when `intercept` fails.
+        let base = _DiscovrClientBase()
+        do {
+            let _: Void = try await base._call {
+                throw ErrorResponse.error(415, nil, nil, underlying)
+            }
+            XCTFail("expected unwrapped AuthError.legalAcceptanceRequired")
+        } catch let err as AuthError {
+            XCTAssertEqual(err, .legalAcceptanceRequired)
+        }
+        await cleanUp(auth, prefix: prefix)
+    }
+
+    func testStructuredCancellationOfDeviceCodeCompletionCancelsPollTask() async throws {
+        let prefix = "test_\(UUID().uuidString)_"
+        final class PollCounter: @unchecked Sendable {
+            private let lock = NSLock()
+            var polls = 0
+            func inc() { lock.lock(); polls += 1; lock.unlock() }
+            func value() -> Int { lock.lock(); defer { lock.unlock() }; return polls }
+        }
+        let counter = PollCounter()
+        let session = StubURLProtocol.makeSession { request in
+            if request.url?.path.hasSuffix("/poll") == true {
+                counter.inc()
+                let data = Data(#"{"status":"pending","interval":60}"#.utf8)
+                let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "application/json"])!
+                return (response, data)
+            }
+            let payload: [String: Any] = [
+                "deviceCode": "dvc_cancel_structured",
+                "userCode": "9999",
+                "authQRCode": "",
+                "verificationUrl": "https://discovr.media/tv-auth",
+                "expiresIn": 600_000,
+                "interval": 60,
+            ]
+            let data = try JSONSerialization.data(withJSONObject: payload)
+            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "application/json"])!
+            return (response, data)
+        }
+        let auth = _DiscovrAuth(
+            clientID: "test-client-id",
+            config: AuthConfig(basePath: "https://stub.discovr.test", storagePrefix: prefix),
+            urlSession: session
+        )
+        let result = try await auth.signInWithDeviceCode()
+        let waiter = Task {
+            try await result.completion()
+        }
+        waiter.cancel()
+        do {
+            try await waiter.value
+            XCTFail("expected AuthError.cancelled on parent task cancellation")
+        } catch let err as AuthError {
+            XCTAssertEqual(err, .cancelled)
+        }
+        XCTAssertEqual(counter.value(), 0)
         await cleanUp(auth, prefix: prefix)
     }
 }

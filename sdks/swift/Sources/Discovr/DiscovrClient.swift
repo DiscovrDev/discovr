@@ -152,6 +152,8 @@ public final class DiscovrClient: _DiscovrClientBase, @unchecked Sendable {
     deinit {
         cacheClearTask?.cancel()
         authSignOutCacheTask?.cancel()
+        let auth = _internalAuth
+        Task { await auth.cancelDeviceCodePoll() }
     }
 
     // ── Auth pass-throughs ────────────────────────────────────────────────────

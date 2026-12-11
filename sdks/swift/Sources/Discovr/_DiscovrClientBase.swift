@@ -25,14 +25,23 @@ open class _DiscovrClientBase: @unchecked Sendable {
     /// Translates rate limits and known API error codes into typed ``AuthError``
     /// cases on every tier (identity, session, and public), leaving ordinary HTTP
     /// status failures as ``ErrorResponse``.
-    private func _call<T>(_ operation: () async throws -> T) async throws -> T {
-        do {
-            return try await operation()
-        } catch let ErrorResponse.error(status, data, response, underlying) {
-            if let typed = _DiscovrAuth.typedApiError(status: status, data: data, response: response) {
-                throw typed
+    internal func _call<T>(_ operation: () async throws -> T) async throws -> T {
+        let recoveryBox = _DiscovrRecoveryErrorBox()
+        return try await _DiscovrAuth.$currentRecoveryErrorBox.withValue(recoveryBox) {
+            do {
+                return try await operation()
+            } catch let ErrorResponse.error(status, data, response, underlying) {
+                if response == nil, (underlying is AuthError || underlying is RequestLoopError) {
+                    throw underlying
+                }
+                if status == 401, let recoveryError = recoveryBox.take() {
+                    throw recoveryError
+                }
+                if let typed = _DiscovrAuth.typedApiError(status: status, data: data, response: response) {
+                    throw typed
+                }
+                throw ErrorResponse.error(status, data, response, underlying)
             }
-            throw ErrorResponse.error(status, data, response, underlying)
         }
     }
 

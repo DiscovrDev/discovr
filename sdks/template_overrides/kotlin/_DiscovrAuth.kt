@@ -386,9 +386,13 @@ internal fun devicePollStepFor(body: JsonObject, currentIntervalMs: Long): Devic
     return (latest ?: currentIntervalMs).let { DevicePollStep.Wait(it) }
 }
 
-/** Read a poll failure: a dead, declined or used code ends the flow; a 429 waits out its window; the rest retry. */
+/** Read a poll failure: a dead, declined, used, waitlisted, or legal-blocked code ends the flow; a 429 waits out its window; the rest retry. */
 internal fun devicePollStepForError(error: Exception, currentIntervalMs: Long): DevicePollStep = when (error) {
-    is DeviceCodeExpiredError, is DeviceCodeConsumedError, is DeviceCodeDeniedError ->
+    is DeviceCodeExpiredError,
+    is DeviceCodeConsumedError,
+    is DeviceCodeDeniedError,
+    is AccessNotGrantedError,
+    is LegalAcceptanceRequiredError ->
         DevicePollStep.Ended(error as DiscovrError)
     // Told to slow down: wait out the window instead of asking again into it.
     is RateLimitedError ->
@@ -923,7 +927,7 @@ internal class _DiscovrAuth(
                 val step = try {
                     val r = request(
                         "POST",
-                        "/auth/device-codes/${deviceCode}/poll",
+                        "/auth/device-codes/${deviceCode.encodeURLParameter(spaceToPlus = false)}/poll",
                         buildJsonObject { put("deviceId", deviceId()) },
                         null,
                     )
@@ -939,6 +943,7 @@ internal class _DiscovrAuth(
                 }
                 when (step) {
                     is DevicePollStep.SignedIn -> {
+                        ensureActive()
                         acceptRefreshToken(step.refreshToken)
                         completion.complete(Unit)
                         break
@@ -1004,7 +1009,8 @@ internal class _DiscovrAuth(
                 sessionToken = null; sessionExpiresAt = null
                 RecoveryAction.RetryWithBearer(ensureSessionToken())
             }
-            body.error == "token-expired" && body.tokenKind == "refresh" -> {
+            (body.error == "token-expired" && body.tokenKind == "refresh") ||
+                body.error == "token-invalid" -> {
                 endSession(lapseReason())
                 RecoveryAction.SignedOut
             }
@@ -1038,7 +1044,9 @@ internal class _DiscovrAuth(
             endSession(lapseReason())
             return true
         }
-        if (body.error == "token-expired" && body.tokenKind == "refresh") {
+        if ((body.error == "token-expired" && body.tokenKind == "refresh") ||
+            body.error == "token-invalid"
+        ) {
             endSession(lapseReason())
             return true
         }
@@ -1177,9 +1185,11 @@ internal class _DiscovrAuth(
                     endSession(lapseReason())
                     throw TokenInvalidError("Refresh token rejected")
                 }
-                if (body.error == "token-expired" && body.tokenKind == "refresh") {
+                if ((body.error == "token-expired" && body.tokenKind == "refresh") ||
+                    body.error == "token-invalid"
+                ) {
                     endSession(lapseReason())
-                    throw TokenInvalidError("Refresh token expired")
+                    throw TokenInvalidError(if (body.error == "token-invalid") "Token invalid" else "Refresh token expired")
                 }
             }
             throw apiErrorFor(code, text, response.headers["Retry-After"])

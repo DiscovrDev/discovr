@@ -37,16 +37,29 @@ export function generateSwift(ops: ParsedOperation[]): string {
 	lines.push("    /// Translates rate limits and known API error codes into typed ``AuthError``");
 	lines.push("    /// cases on every tier (identity, session, and public), leaving ordinary HTTP");
 	lines.push("    /// status failures as ``ErrorResponse``.");
-	lines.push("    private func _call<T>(_ operation: () async throws -> T) async throws -> T {");
-	lines.push("        do {");
-	lines.push("            return try await operation()");
-	lines.push("        } catch let ErrorResponse.error(status, data, response, underlying) {");
+	lines.push("    internal func _call<T>(_ operation: () async throws -> T) async throws -> T {");
+	lines.push("        let recoveryBox = _DiscovrRecoveryErrorBox()");
 	lines.push(
-		"            if let typed = _DiscovrAuth.typedApiError(status: status, data: data, response: response) {",
+		"        return try await _DiscovrAuth.$currentRecoveryErrorBox.withValue(recoveryBox) {",
 	);
-	lines.push("                throw typed");
+	lines.push("            do {");
+	lines.push("                return try await operation()");
+	lines.push("            } catch let ErrorResponse.error(status, data, response, underlying) {");
+	lines.push(
+		"                if response == nil, (underlying is AuthError || underlying is RequestLoopError) {",
+	);
+	lines.push("                    throw underlying");
+	lines.push("                }");
+	lines.push("                if status == 401, let recoveryError = recoveryBox.take() {");
+	lines.push("                    throw recoveryError");
+	lines.push("                }");
+	lines.push(
+		"                if let typed = _DiscovrAuth.typedApiError(status: status, data: data, response: response) {",
+	);
+	lines.push("                    throw typed");
+	lines.push("                }");
+	lines.push("                throw ErrorResponse.error(status, data, response, underlying)");
 	lines.push("            }");
-	lines.push("            throw ErrorResponse.error(status, data, response, underlying)");
 	lines.push("        }");
 	lines.push("    }");
 	lines.push("");

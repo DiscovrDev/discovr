@@ -28,12 +28,14 @@
 import { Configuration } from "./runtime";
 import { DiscovrApi } from "./apis/DiscovrApi";
 import {
+	AccessNotGrantedError,
 	AuthCancelledError,
 	AuthTimeoutError,
 	DeviceCodeConsumedError,
 	DeviceCodeDeniedError,
 	DeviceCodeExpiredError,
 	DiscovrError,
+	LegalAcceptanceRequiredError,
 	apiErrorFor,
 	mapApiErrorCode,
 	NoProfileSelectedError,
@@ -1111,11 +1113,13 @@ export class _DiscovrAuth {
 					intervalMs = waitMs = secondsToMs(r.interval);
 				}
 			} catch (e: unknown) {
-				// A dead, declined or already-used code ends the flow, and says why.
+				// A dead, declined, already-used, waitlisted, or legal-blocked code ends the flow, and says why.
 				if (
 					e instanceof DeviceCodeExpiredError ||
 					e instanceof DeviceCodeConsumedError ||
-					e instanceof DeviceCodeDeniedError
+					e instanceof DeviceCodeDeniedError ||
+					e instanceof AccessNotGrantedError ||
+					e instanceof LegalAcceptanceRequiredError
 				) {
 					fail(e);
 					return;
@@ -1300,7 +1304,10 @@ export class _DiscovrAuth {
 			return retried;
 		}
 
-		if (body.error === "token-expired" && body.tokenKind === "refresh") {
+		if (
+			(body.error === "token-expired" && body.tokenKind === "refresh") ||
+			body.error === "token-invalid"
+		) {
 			// Same recovery as the proactive path in fetch() below: sign out AND
 			// throw a typed error the consuming app's isAuthError()-style checks
 			// recognize. Returning the raw (still-401) response here would let it
@@ -1309,7 +1316,9 @@ export class _DiscovrAuth {
 			// exactly the "stuck forever" bug fetch() was fixed for, reachable from
 			// every session-tier call instead of only session-token minting.
 			await this.endSession(this.lapseReason());
-			throw new TokenInvalidError("Refresh token expired");
+			throw new TokenInvalidError(
+				body.error === "token-invalid" ? "Token invalid" : "Refresh token expired",
+			);
 		}
 
 		// There used to be a `SESSION_EXPIRED` branch here that nulled a
@@ -1357,9 +1366,14 @@ export class _DiscovrAuth {
 			await this.endSession(this.lapseReason());
 			throw new TokenInvalidError("Refresh token rejected");
 		}
-		if (body.error === "token-expired" && body.tokenKind === "refresh") {
+		if (
+			(body.error === "token-expired" && body.tokenKind === "refresh") ||
+			body.error === "token-invalid"
+		) {
 			await this.endSession(this.lapseReason());
-			throw new TokenInvalidError("Refresh token expired");
+			throw new TokenInvalidError(
+				body.error === "token-invalid" ? "Token invalid" : "Refresh token expired",
+			);
 		}
 		return res;
 	}
@@ -1452,9 +1466,14 @@ export class _DiscovrAuth {
 					await this.endSession(this.lapseReason());
 					throw new TokenInvalidError("Refresh token rejected");
 				}
-				if (parsed.error === "token-expired" && parsed.tokenKind === "refresh") {
+				if (
+					(parsed.error === "token-expired" && parsed.tokenKind === "refresh") ||
+					parsed.error === "token-invalid"
+				) {
 					await this.endSession(this.lapseReason());
-					throw new TokenInvalidError("Refresh token expired");
+					throw new TokenInvalidError(
+						parsed.error === "token-invalid" ? "Token invalid" : "Refresh token expired",
+					);
 				}
 			}
 			throw apiErrorFor(res.status, txt);
@@ -1512,6 +1531,8 @@ export class _DiscovrAuth {
 	 * has `close()` and Swift releases in `deinit`; this is the same seam.
 	 */
 	public close(): void {
+		this.activeDeviceCodePoll?.();
+		this.activeDeviceCodePoll = null;
 		if (this.storageListener && typeof window !== "undefined") {
 			window.removeEventListener("storage", this.storageListener);
 		}
