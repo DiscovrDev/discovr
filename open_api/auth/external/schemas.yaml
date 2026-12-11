@@ -171,8 +171,8 @@ SessionTokenResponse:
     sessionToken:
       type: string
       description: |
-        Your session credential, valid for 30 minutes. Send it as the bearer in the `Authorization` header for all session-tier endpoints (`/pages/*`, `/profile/*`).
-      example: "sess_4f9c1a7e2b..."
+        Your session credential, valid for 30 minutes. Send it as the bearer in the `Authorization` header for all session-tier endpoints (`/pages/*`, `/profile/*`, `/media/*`, `/search`).
+      example: "dG9rZW5faGVhZGVy.dG9rZW5fcGF5bG9hZA.k9xQmPz1VbT6uYhN4oWcE8sA2dF5gLrXiUqZjKvBe"
     snapshotId:
       type: string
       description: |
@@ -242,7 +242,7 @@ WebTokenPayload:
         The single-use authorization code Discovr delivered to your app (a `postMessage` to the sign-in
         window's opener, or the `code` query parameter on your redirect URL). It expires after 60 seconds and is
         useless without `codeVerifier`.
-      example: "Gh2kd9QpXw3LmN7vRtYa.k3J9xQmPz1VbT6uYhN4oWcE8sA2dF5gLrXiUqZjKvBeM"
+      example: "Gh2kd9QpXw3LmN7vRtYa.k3J9xQmPz1VbT6uYhN4oWcE8sA2dF5gLrXiUqZjKvBe"
     codeVerifier:
       type: string
       minLength: 43

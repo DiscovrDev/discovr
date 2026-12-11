@@ -6,9 +6,10 @@ description: "Fetch intro, recap, outro, preview, and post-credits timestamps wi
 Once a viewer presses Play from [Media details](/guides/media) or Continue Watching, call **[`getMediaSegments()`](/sdk-reference/media/get-media-segments)** to get timestamped markers for the opening sequence, recaps, credits, previews, and post-credits scenes.
 
 <Note>
-	This call needs an active profile (it answers `401` without one), so
-	**[`selectProfile()`](/sdk-reference/authentication/select-profile)** has to have run first — see
-	[Profiles](/guides/profiles). Examples use **TypeScript / Kotlin / Swift** tabs.
+	This is a session-tier endpoint and needs an active profile: without one, the SDK throws
+	`NoProfileSelectedError` (and calling the HTTP endpoint directly with a refresh token returns `403
+	wrong-token-kind`). Run **[`selectProfile()`](/sdk-reference/authentication/select-profile)**
+	first — see [Profiles](/guides/profiles). Examples use **TypeScript / Kotlin / Swift** tabs.
 </Note>
 
 ## Segment types

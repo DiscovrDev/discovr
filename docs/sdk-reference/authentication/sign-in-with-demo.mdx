@@ -25,7 +25,7 @@ func signInWithDemo() async throws
 
 ## Returns
 
-`SignInResult \| void` — TypeScript returns the sandbox's refreshToken, publicId, and expiresAt, used exactly like a real sign-in's. Kotlin and Swift return nothing — the SDK stores the credential and you carry on.
+`SignInResult \| void` — TypeScript returns a SignInResult with the sandbox's refreshToken and expiresAt (publicId is "" for demo sandboxes, since they are temporary accounts with no device-session entry). Kotlin and Swift return nothing — the SDK stores the credential and you carry on.
 
 ## Example
 

@@ -9,8 +9,12 @@ export async function sample() {
 	// Sign in with popup (web) or redirect
 	await client.signInWithPopup();
 
-	// List profiles and pick one
+	// List profiles and pick one (new accounts can start with zero profiles)
 	const { profiles } = await client.getProfiles();
+	if (profiles.length === 0) {
+		// Show your create-profile UI and call client.createProfile(...) first
+		return;
+	}
 	await client.selectProfile(profiles[0].id);
 
 	// Ready to call API

@@ -20,7 +20,7 @@ import type { WebTokenPayload } from 'discovr'
 // TODO: Update the object below with actual values
 const example = {
   "clientID": abc123xyz,
-  "code": Gh2kd9QpXw3LmN7vRtYa.k3J9xQmPz1VbT6uYhN4oWcE8sA2dF5gLrXiUqZjKvBeM,
+  "code": Gh2kd9QpXw3LmN7vRtYa.k3J9xQmPz1VbT6uYhN4oWcE8sA2dF5gLrXiUqZjKvBe,
   "codeVerifier": dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk,
   "deviceId": 7f3a91c2d4e85b60a1c97e24f8d03b5a,
 } satisfies WebTokenPayload

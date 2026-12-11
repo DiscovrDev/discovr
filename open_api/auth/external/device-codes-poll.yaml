@@ -15,12 +15,14 @@ post:
     Store the `refreshToken` securely — it's your long-lived credential for all identity-tier calls.
 
     **Polling interval:** the server sets it and repeats it in every pending answer; it grows the longer
-    the code has been waiting, so always use the latest value. The SDKs do this for you. Stop polling when
-    you receive a `refreshToken` or a `401` error.
+    the code has been waiting, so always use the latest value. The SDKs do this for you. **Stop polling** as soon as
+    you receive a `refreshToken` or any `400`, `401`, `403`, or `404` response — none of those will recover on the same
+    device code.
 
-    A person can decline on their phone. Your next poll then returns `401` with `device-code-denied`
-    straight away (and on every poll after, until the code expires), so you can say so on screen instead
-    of waiting out the timeout.
+    A person can decline on their phone (`401 device-code-denied`), or their account may be rejected immediately on
+    the phone because it is still on the closed-alpha waitlist (`403 access-not-granted`) or needs to accept updated
+    Terms (`403 legal-acceptance-required`). In each case your next poll returns that terminal error straight away
+    so you can inform the viewer and offer a fresh code instead of waiting out the timeout.
   operationId: pollDeviceCode
   parameters:
     - name: deviceCode
@@ -62,14 +64,23 @@ post:
                 status: "pending"
                 interval: 5
     "400":
-      description: Bad request - invalid path structure, or a `deviceId` that is not 32 lowercase hex characters (`invalid-input`)
+      description: |
+        Bad request — invalid path structure, a `deviceId` that is not 32 lowercase hex characters (`invalid-input`),
+        or the client associated with this device code was deleted before the token was minted (`client-not-found`).
       content:
         application/json:
           schema:
             $ref: "../../shared/schemas.yaml#/ApiError"
-          example:
-            error: "invalid-input"
-            message: "Invalid path structure. Expected: /auth/device-codes/:deviceCode/poll"
+          examples:
+            invalidInput:
+              summary: Malformed path or invalid deviceId
+              value:
+                error: "invalid-input"
+                message: "Invalid path structure. Expected: /auth/device-codes/:deviceCode/poll"
+            clientNotFound:
+              summary: The OAuth client for this device code no longer exists
+              value:
+                error: "client-not-found"
     "401":
       description: |
         Device code expired, already consumed, or declined by the person on their phone.
@@ -93,18 +104,26 @@ post:
                 error: "device-code-denied"
     "403":
       description: |
-        The account is on the closed-programme waitlist and may not be issued a
-        credential yet. Deliberately not a `401`: the credential presented was
-        valid and re-authenticating will not change the answer, so a client
-        that retries on `401` must not retry on this.
+        Terminal rejection — stop polling immediately. Either the account signed in on the phone is on the
+        closed-alpha waitlist (`access-not-granted`, reported as soon as the phone hits the pairing page) or the
+        account must accept the latest Terms and Privacy Policy on `discovr.media` (`legal-acceptance-required`).
+        Deliberately not a `401`: re-polling this device code will not change the answer; show the user the reason
+        and offer a button to start a new device code once they switch accounts or accept the updated Terms.
       content:
         application/json:
           schema:
             $ref: "../../shared/schemas.yaml#/ApiError"
-          example:
-            error: "access-not-granted"
+          examples:
+            accessNotGranted:
+              summary: Account is on the closed-alpha waitlist
+              value:
+                error: "access-not-granted"
+            legalAcceptanceRequired:
+              summary: Account must accept updated Terms on discovr.media
+              value:
+                error: "legal-acceptance-required"
     "404":
-      description: Device code does not exist
+      description: Device code does not exist — stop polling and request a new code.
       content:
         application/json:
           schema:

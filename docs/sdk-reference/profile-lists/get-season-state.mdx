@@ -29,7 +29,7 @@ A season counts as complete when every aired episode in it is watched. Specials 
   "episodes": [
 {
   "episode": 1,
-  "completed": false
+  "completed": true
 }
 ]
 }
@@ -66,7 +66,7 @@ suspend fun example(client: DiscovrClient) {
 ```swift Swift
 import Discovr
 
-let client = DiscovrClient(clientId: "your-client-id")
+let client = await DiscovrClient(clientId: "your-client-id")
 // Response / argument types:
 // SeasonState
 let response: SeasonState = try await client.getSeasonState(mediaId: "TV_1396", seasonNumber: 1)

@@ -10,8 +10,8 @@ info:
       endpoints — managing profiles, signing out the current device, and
       starting browsing sessions. Treat it as a credential.
     - **Session token** (short-lived, 30 minutes). Scoped to a selected
-      profile. Used for session-tier endpoints — pages, rows, items, and
-      writes to profile-scoped data.
+      profile. Used for session-tier endpoints — pages, rows, items, media
+      details, search, and writes to profile-scoped data.
 
     Sign in via the web flow or the device-code flow → receive a refresh
     token → call `POST /auth/session-token` with a chosen `profileId` → use
@@ -74,10 +74,10 @@ paths:
         Once they do, your next poll to `/auth/device-codes/{deviceCode}/poll` returns a refresh token.
 
         **Response format:**
-        - `format=json` (default) — returns `{ deviceCode, userCode, authQRCode, verificationUrl, expiresIn, interval }`. The `authQRCode` is a base64 data URL — drop it straight into an `<img>` tag. Show `verificationUrl` next to the code so people who can't scan can type `userCode` there.
+        - `format=json` (default) — returns `{ deviceCode, userCode, authQRCode, verificationUrl, expiresIn, interval }`. The `authQRCode` is a base64 data URL — drop it straight into an `<img>` tag (or decode the base64 payload on native platforms). Show `verificationUrl` next to the code so people who can't scan can type `userCode` there.
 
         Keep `deviceCode` on the device. It is what you poll with, so it is never put in the QR code or shown to the person; the QR code and the screen carry only `userCode`.
-        - `format=image` — returns a raw PNG binary. Handy if you're embedding the image directly without a data URL wrapper.
+        - `format=image` — returns only the raw PNG binary with no `deviceCode`, `userCode`, or `verificationUrl` metadata, so it cannot be used to poll for a token. Always use the default `format=json` when implementing a sign-in flow and render `authQRCode`.
 
         **QR code size:**
         Use the `size` parameter to match your display. TV screens benefit from larger codes (600–800 px). Default is 300 px.
@@ -103,7 +103,7 @@ paths:
               - json
               - image
             default: json
-          description: Response format. Use "image" for native clients to receive binary PNG directly.
+          description: Response format. Use the default `"json"` for sign-in flows; `"image"` returns only the raw PNG without `deviceCode` or `userCode`, so you cannot poll with it.
           example: json
       requestBody:
         required: true
@@ -131,10 +131,10 @@ paths:
               schema:
                 type: string
                 format: binary
-                description: Binary PNG image of the QR code. Returned when `format=image` query parameter is set.
+                description: Binary PNG image of the QR code. Returned when `format=image` query parameter is set (contains no polling metadata).
               example: (binary PNG data)
         "400":
-          description: Bad request — missing or invalid clientID
+          description: Bad request — missing, invalid, or unregistered `clientID`
           content:
             application/json:
               schema:
@@ -148,14 +148,27 @@ paths:
                   summary: clientID is not registered
                   value:
                     error: client-not-found
-        "401":
-          $ref: "#/components/responses/Unauthorized"
         "429":
           $ref: "#/components/responses/RateLimited"
         "500":
           $ref: "#/components/responses/InternalServerError"
         "503":
-          $ref: "#/components/responses/ServiceUnavailable"
+          description: |
+            Temporarily unable to issue a device code — either all short user codes are currently busy (`device-code-busy`)
+            or the API is temporarily paused (`service-unavailable`). Wait briefly and retry.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+              examples:
+                deviceCodeBusy:
+                  summary: Temporary user-code contention — retry after a brief delay
+                  value:
+                    error: device-code-busy
+                serviceUnavailable:
+                  summary: API temporarily unavailable
+                  value:
+                    error: service-unavailable
       x-codeSamples:
         - lang: javascript
           label: TypeScript
@@ -166,7 +179,7 @@ paths:
             const discovr = new DiscovrClient("your-client-id");
 
             const response: DeviceCodeResponse = await discovr.requestDeviceCode("abc123xyz", { demo: false, size: 600, format: "json" });
-            console.log(response);
+            console.log("Enter code:", response.userCode);
         - lang: kotlin
           label: Kotlin
           source: |-
@@ -177,18 +190,18 @@ paths:
             // Construct DiscovrClient with your AuthStorage implementation (see SDK README).
             suspend fun example(client: DiscovrClient) {
                 val response: DeviceCodeResponse = client.requestDeviceCode(clientID = "abc123xyz", demo = false, size = 600, format = DiscovrApi.FormatRequestDeviceCode.json)
-                println(response)
+                println("Enter code: ${response.userCode}")
             }
         - lang: swift
           label: Swift
           source: |-
             import Discovr
 
-            let client = DiscovrClient(clientId: "your-client-id")
+            let client = await DiscovrClient(clientId: "your-client-id")
             // Response / argument types:
             // DeviceCodePayload, DeviceCodeResponse
             let response: DeviceCodeResponse = try await client.requestDeviceCode(clientID: "abc123xyz", demo: false, size: 600, format: DiscovrAPI.Format_requestDeviceCode.json)
-            print(response)
+            print("Enter code: \(response.userCode)")
   /auth/device-codes/{deviceCode}/poll:
     post:
       tags:
@@ -204,12 +217,14 @@ paths:
         Store the `refreshToken` securely — it's your long-lived credential for all identity-tier calls.
 
         **Polling interval:** the server sets it and repeats it in every pending answer; it grows the longer
-        the code has been waiting, so always use the latest value. The SDKs do this for you. Stop polling when
-        you receive a `refreshToken` or a `401` error.
+        the code has been waiting, so always use the latest value. The SDKs do this for you. **Stop polling** as soon as
+        you receive a `refreshToken` or any `400`, `401`, `403`, or `404` response — none of those will recover on the same
+        device code.
 
-        A person can decline on their phone. Your next poll then returns `401` with `device-code-denied`
-        straight away (and on every poll after, until the code expires), so you can say so on screen instead
-        of waiting out the timeout.
+        A person can decline on their phone (`401 device-code-denied`), or their account may be rejected immediately on
+        the phone because it is still on the closed-alpha waitlist (`403 access-not-granted`) or needs to accept updated
+        Terms (`403 legal-acceptance-required`). In each case your next poll returns that terminal error straight away
+        so you can inform the viewer and offer a fresh code instead of waiting out the timeout.
       operationId: pollDeviceCode
       parameters:
         - name: deviceCode
@@ -251,14 +266,23 @@ paths:
                     status: pending
                     interval: 5
         "400":
-          description: Bad request - invalid path structure, or a `deviceId` that is not 32 lowercase hex characters (`invalid-input`)
+          description: |
+            Bad request — invalid path structure, a `deviceId` that is not 32 lowercase hex characters (`invalid-input`),
+            or the client associated with this device code was deleted before the token was minted (`client-not-found`).
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
-              example:
-                error: invalid-input
-                message: "Invalid path structure. Expected: /auth/device-codes/:deviceCode/poll"
+              examples:
+                invalidInput:
+                  summary: Malformed path or invalid deviceId
+                  value:
+                    error: invalid-input
+                    message: "Invalid path structure. Expected: /auth/device-codes/:deviceCode/poll"
+                clientNotFound:
+                  summary: The OAuth client for this device code no longer exists
+                  value:
+                    error: client-not-found
         "401":
           description: |
             Device code expired, already consumed, or declined by the person on their phone.
@@ -282,18 +306,26 @@ paths:
                     error: device-code-denied
         "403":
           description: |
-            The account is on the closed-programme waitlist and may not be issued a
-            credential yet. Deliberately not a `401`: the credential presented was
-            valid and re-authenticating will not change the answer, so a client
-            that retries on `401` must not retry on this.
+            Terminal rejection — stop polling immediately. Either the account signed in on the phone is on the
+            closed-alpha waitlist (`access-not-granted`, reported as soon as the phone hits the pairing page) or the
+            account must accept the latest Terms and Privacy Policy on `discovr.media` (`legal-acceptance-required`).
+            Deliberately not a `401`: re-polling this device code will not change the answer; show the user the reason
+            and offer a button to start a new device code once they switch accounts or accept the updated Terms.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
-              example:
-                error: access-not-granted
+              examples:
+                accessNotGranted:
+                  summary: Account is on the closed-alpha waitlist
+                  value:
+                    error: access-not-granted
+                legalAcceptanceRequired:
+                  summary: Account must accept updated Terms on discovr.media
+                  value:
+                    error: legal-acceptance-required
         "404":
-          description: Device code does not exist
+          description: Device code does not exist — stop polling and request a new code.
           content:
             application/json:
               schema:
@@ -316,7 +348,7 @@ paths:
             const discovr = new DiscovrClient("your-client-id");
 
             const response: DeviceCodePollResponse = await discovr.pollDeviceCode("dvc_abc123xyz789", { deviceId: "7f3a91c2d4e85b60a1c97e24f8d03b5a" });
-            console.log(response);
+            // Store credentials securely — never log tokens.
         - lang: kotlin
           label: Kotlin
           source: |-
@@ -327,18 +359,18 @@ paths:
             // Construct DiscovrClient with your AuthStorage implementation (see SDK README).
             suspend fun example(client: DiscovrClient) {
                 val response: DeviceCodePollResponse = client.pollDeviceCode(deviceCode = "dvc_abc123xyz789", deviceId = "7f3a91c2d4e85b60a1c97e24f8d03b5a")
-                println(response)
+                // Store credentials securely — never log tokens.
             }
         - lang: swift
           label: Swift
           source: |-
             import Discovr
 
-            let client = DiscovrClient(clientId: "your-client-id")
+            let client = await DiscovrClient(clientId: "your-client-id")
             // Response / argument types:
             // DeviceCodePollResponse, DevicePollPayload
             let response: DeviceCodePollResponse = try await client.pollDeviceCode(deviceCode: "dvc_abc123xyz789", deviceId: "7f3a91c2d4e85b60a1c97e24f8d03b5a")
-            print(response)
+            // Store credentials securely — never log tokens.
   /auth/web/authorize:
     get:
       tags:
@@ -355,11 +387,15 @@ paths:
         - **`clientID`** — your registered app ID, so Discovr knows which app is requesting access.
         - **`state`** — your app's CSRF token. Discovr echoes it back unchanged so you can verify the response came from Discovr and not a third party.
         - **`codeChallenge`** / **`codeChallengeMethod`** — `base64url(SHA-256(verifier))` of a random `codeVerifier` you keep, and `S256`. Required on every request.
-        - **`redirectURL`** — where to send the user after sign-in; it must be registered for your client. For a popup, send `openerOrigin` instead (the SDK does).
+        - **`redirectURL`** — where to send the user after sign-in; it must be registered for your client in the Discovr dashboard (`Clients → Redirect URLs`).
+        - **`openerOrigin`** — for web popup flows, the `window.location.origin` of the page that opened the popup (used instead of `redirectURL`). Its origin must also match a registered entry in `Clients → Redirect URLs` (or a loopback address for local development).
+        - **`demo`** — set `demo=true` when running in demo mode so the consent screen offers a **Continue as Demo** option alongside real sign-in.
 
         **What your app receives.** On your `redirectURL` as query parameters, or as a `postMessage` to the popup's opener:
-        `{ code, state }` on success, or `{ error, state }` when the person cancels (`authorization-cancelled`) or sign-in cannot
-        complete. `error` is one of the codes in `ApiError`. Check `state` first, then redeem `code` with your `codeVerifier`.
+        `{ code, state }` on success, or `{ error, state }` when sign-in cannot complete. `authorization-cancelled` is a
+        callback-only code (sent when the person cancels on the consent screen; never returned directly as an HTTP JSON
+        error from this endpoint), and `access-not-granted` is delivered if the person's account is still on the closed-alpha
+        waitlist. Check `state` first, then redeem `code` with your `codeVerifier` at `POST /auth/web/token`.
       operationId: authorizeClientWeb
       parameters:
         - name: clientID
@@ -373,9 +409,10 @@ paths:
           in: query
           required: false
           description: |
-            Optional custom redirect URL. If omitted, redirects to the hosted callback page at 
-            https://auth.discovr.media/callback.html which handles token exchange via postMessage 
-            for web popup flows or deep links for mobile apps. Must be URL encoded when provided.
+            Callback URL for full-page web redirects or mobile deep links. Must match an entry in your client's
+            **Redirect URLs** list in the Discovr dashboard (`https://`, a reverse-DNS custom scheme such as
+            `com.example.app://auth/callback`, or a loopback address for local development). Must be URL-encoded.
+            Omit when using `openerOrigin` for a web popup flow.
           schema:
             type: string
             format: uri
@@ -416,7 +453,7 @@ paths:
           required: false
           x-ts-coerce: any
           description: |
-            Optional platform hint (web popup, mobile deep link, etc.). Not currently used.
+            Optional platform hint (`web`, `mobile`, `tv`). Forwarded to the hosted sign-in page.
           schema:
             type: string
             enum:
@@ -424,6 +461,27 @@ paths:
               - mobile
               - tv
           example: web
+        - name: openerOrigin
+          in: query
+          required: false
+          description: |
+            Origin (`scheme://host[:port]`) of the page that opened the sign-in popup (`window.location.origin`).
+            Used by popup flows instead of `redirectURL` so Discovr can deliver `{ code, state }` via `postMessage`
+            exclusively to that origin. The origin must match a registered entry in your client's **Redirect URLs**
+            list in the Discovr dashboard (or a loopback address for local development).
+          schema:
+            type: string
+            format: uri
+          example: https://yourapp.com
+        - name: demo
+          in: query
+          required: false
+          description: |
+            Set to `true` when your SDK is configured with `demoMode` so the consent page offers a
+            **Continue as Demo** option in addition to real sign-in.
+          schema:
+            type: boolean
+          example: true
       responses:
         "200":
           description: |
@@ -438,7 +496,12 @@ paths:
                 type: string
                 format: uri
         "400":
-          description: Bad request — missing, invalid, or unregistered query parameters
+          description: |
+            Bad request — missing, invalid, or unregistered query parameters.
+            When a browser navigates here directly (an `Accept` header containing `text/html`), configuration errors
+            (`redirect-uri-not-registered`, `redirect-uri-invalid`, `opener-origin-not-allowed`, `code-challenge-required`,
+            `code-challenge-invalid`) are rendered as a human-readable HTML `400` page displaying the error code instead
+            of raw JSON. Non-browser callers receive `application/json`.
           content:
             application/json:
               schema:
@@ -452,6 +515,18 @@ paths:
                   summary: clientID is not registered
                   value:
                     error: client-not-found
+                redirectUriNotRegistered:
+                  summary: redirectURL is not registered for this client
+                  value:
+                    error: redirect-uri-not-registered
+                redirectUriInvalid:
+                  summary: redirectURL is malformed or uses a disallowed scheme
+                  value:
+                    error: redirect-uri-invalid
+                openerOriginNotAllowed:
+                  summary: openerOrigin does not match a registered origin for this client
+                  value:
+                    error: opener-origin-not-allowed
                 codeChallengeRequired:
                   summary: No PKCE challenge was sent
                   value:
@@ -460,8 +535,10 @@ paths:
                   summary: The challenge is not a base64url SHA-256, or the method is not S256
                   value:
                     error: code-challenge-invalid
-        "401":
-          $ref: "#/components/responses/Unauthorized"
+            text/html:
+              schema:
+                type: string
+                description: Human-readable HTML error page rendered for browser navigations on configuration errors.
         "429":
           $ref: "#/components/responses/RateLimited"
         "500":
@@ -476,7 +553,7 @@ paths:
 
             const discovr = new DiscovrClient("your-client-id");
 
-            await discovr.authorizeClientWeb("abc123xyz", "9f2c41d07be34a85b1c6e0d3f7a29c84", "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", "S256", { redirectURL: "https://yourapp.com/callback", platform: "web" });
+            await discovr.authorizeClientWeb("abc123xyz", "9f2c41d07be34a85b1c6e0d3f7a29c84", "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", "S256", { redirectURL: "https://yourapp.com/callback", platform: "web", openerOrigin: "https://yourapp.com", demo: true });
         - lang: kotlin
           label: Kotlin
           source: |-
@@ -484,15 +561,15 @@ paths:
 
             // Construct DiscovrClient with your AuthStorage implementation (see SDK README).
             suspend fun example(client: DiscovrClient) {
-                client.authorizeClientWeb(clientID = "abc123xyz", state = "9f2c41d07be34a85b1c6e0d3f7a29c84", codeChallenge = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", codeChallengeMethod = DiscovrApi.CodeChallengeMethodAuthorizeClientWeb.S256, redirectURL = "https://yourapp.com/callback", platform = DiscovrApi.PlatformAuthorizeClientWeb.web)
+                client.authorizeClientWeb(clientID = "abc123xyz", state = "9f2c41d07be34a85b1c6e0d3f7a29c84", codeChallenge = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", codeChallengeMethod = DiscovrApi.CodeChallengeMethodAuthorizeClientWeb.S256, redirectURL = "https://yourapp.com/callback", platform = DiscovrApi.PlatformAuthorizeClientWeb.web, openerOrigin = "https://yourapp.com", demo = true)
             }
         - lang: swift
           label: Swift
           source: |-
             import Discovr
 
-            let client = DiscovrClient(clientId: "your-client-id")
-            try await client.authorizeClientWeb(clientID: "abc123xyz", state: "9f2c41d07be34a85b1c6e0d3f7a29c84", codeChallenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", codeChallengeMethod: DiscovrAPI.CodeChallengeMethod_authorizeClientWeb.S256, redirectURL: "https://yourapp.com/callback", platform: DiscovrAPI.Platform_authorizeClientWeb.web)
+            let client = await DiscovrClient(clientId: "your-client-id")
+            try await client.authorizeClientWeb(clientID: "abc123xyz", state: "9f2c41d07be34a85b1c6e0d3f7a29c84", codeChallenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", codeChallengeMethod: DiscovrAPI.CodeChallengeMethod_authorizeClientWeb.S256, redirectURL: "https://yourapp.com/callback", platform: DiscovrAPI.Platform_authorizeClientWeb.web, openerOrigin: "https://yourapp.com", demo: true)
   /auth/web/token:
     post:
       tags:
@@ -526,7 +603,7 @@ paths:
                 publicId: MqXYz12abc
                 expiresAt: 1733088000
         "400":
-          description: A required field is missing, or the code, the verifier or the `deviceId` is malformed. A malformed `deviceId` is refused before the code is spent.
+          description: A required field is missing, the `clientID` is unknown, or the code, verifier, or `deviceId` is malformed. A malformed `deviceId` is refused before the code is spent.
           content:
             application/json:
               schema:
@@ -539,10 +616,14 @@ paths:
                 malformed:
                   value:
                     error: invalid-input
+                clientNotFound:
+                  summary: clientID is not registered or was deleted
+                  value:
+                    error: client-not-found
         "401":
           description: |
             The code cannot be redeemed. The `error` field is a machine-readable code, and every failed attempt
-            spends the code, so start a new sign-in rather than retrying.
+            against an issued code spends it, so start a new sign-in rather than retrying.
           content:
             application/json:
               schema:
@@ -552,6 +633,10 @@ paths:
                   summary: The verifier does not match the challenge the sign-in started with
                   value:
                     error: code-verifier-invalid
+                notFound:
+                  summary: The code does not match an approved sign-in request
+                  value:
+                    error: session-not-found
                 expired:
                   summary: The 60 seconds are up
                   value:
@@ -560,10 +645,28 @@ paths:
                   summary: The code was already redeemed
                   value:
                     error: session-already-consumed
+        "403":
+          description: |
+            The code was not issued for this client (`client-mismatch`), or the account cannot be issued a credential
+            right now (`access-not-granted` when still on the closed-alpha waitlist, or `legal-acceptance-required` when
+            updated Terms must be accepted on `discovr.media`). The code is consumed; start a new sign-in once resolved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+              examples:
                 wrongClient:
                   summary: The code belongs to a different client
                   value:
                     error: client-mismatch
+                accessNotGranted:
+                  summary: Account is on the closed-alpha waitlist
+                  value:
+                    error: access-not-granted
+                legalAcceptanceRequired:
+                  summary: Account must accept updated Terms on discovr.media
+                  value:
+                    error: legal-acceptance-required
         "429":
           $ref: "#/components/responses/RateLimited"
         "500":
@@ -579,8 +682,8 @@ paths:
 
             const discovr = new DiscovrClient("your-client-id");
 
-            const response: RefreshTokenResponse = await discovr.exchangeWebAuthCode("abc123xyz", "Gh2kd9QpXw3LmN7vRtYa.k3J9xQmPz1VbT6uYhN4oWcE8sA2dF5gLrXiUqZjKvBeM", "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk", { deviceId: "7f3a91c2d4e85b60a1c97e24f8d03b5a" });
-            console.log(response);
+            const response: RefreshTokenResponse = await discovr.exchangeWebAuthCode("abc123xyz", "Gh2kd9QpXw3LmN7vRtYa.k3J9xQmPz1VbT6uYhN4oWcE8sA2dF5gLrXiUqZjKvBe", "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk", { deviceId: "7f3a91c2d4e85b60a1c97e24f8d03b5a" });
+            console.log("Credential issued; expires at:", response.expiresAt);
         - lang: kotlin
           label: Kotlin
           source: |-
@@ -590,19 +693,19 @@ paths:
 
             // Construct DiscovrClient with your AuthStorage implementation (see SDK README).
             suspend fun example(client: DiscovrClient) {
-                val response: RefreshTokenResponse = client.exchangeWebAuthCode(clientID = "abc123xyz", code = "Gh2kd9QpXw3LmN7vRtYa.k3J9xQmPz1VbT6uYhN4oWcE8sA2dF5gLrXiUqZjKvBeM", codeVerifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk", deviceId = "7f3a91c2d4e85b60a1c97e24f8d03b5a")
-                println(response)
+                val response: RefreshTokenResponse = client.exchangeWebAuthCode(clientID = "abc123xyz", code = "Gh2kd9QpXw3LmN7vRtYa.k3J9xQmPz1VbT6uYhN4oWcE8sA2dF5gLrXiUqZjKvBe", codeVerifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk", deviceId = "7f3a91c2d4e85b60a1c97e24f8d03b5a")
+                println("Credential issued; expires at: ${response.expiresAt}")
             }
         - lang: swift
           label: Swift
           source: |-
             import Discovr
 
-            let client = DiscovrClient(clientId: "your-client-id")
+            let client = await DiscovrClient(clientId: "your-client-id")
             // Response / argument types:
             // RefreshTokenResponse, WebTokenPayload
-            let response: RefreshTokenResponse = try await client.exchangeWebAuthCode(clientID: "abc123xyz", code: "Gh2kd9QpXw3LmN7vRtYa.k3J9xQmPz1VbT6uYhN4oWcE8sA2dF5gLrXiUqZjKvBeM", codeVerifier: "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk", deviceId: "7f3a91c2d4e85b60a1c97e24f8d03b5a")
-            print(response)
+            let response: RefreshTokenResponse = try await client.exchangeWebAuthCode(clientID: "abc123xyz", code: "Gh2kd9QpXw3LmN7vRtYa.k3J9xQmPz1VbT6uYhN4oWcE8sA2dF5gLrXiUqZjKvBe", codeVerifier: "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk", deviceId: "7f3a91c2d4e85b60a1c97e24f8d03b5a")
+            print("Credential issued; expires at: \(response.expiresAt)")
   /auth/session-token:
     post:
       tags:
@@ -618,7 +721,7 @@ paths:
         - when the previous session token has expired
 
         Returns a short-lived session token (valid for 30 minutes) and its expiry time.
-        Use this token in the `Authorization` header for all session-tier endpoints — pages, rows, and profile-scoped lists.
+        Use this token in the `Authorization` header for all session-tier endpoints — pages, rows, media details, search, and profile-scoped lists.
 
         The response also carries a `snapshotId`, which identifies the recommendations
         the user is currently browsing. Send it back on your next call so renewing a
@@ -672,7 +775,7 @@ paths:
 
             // After sign-in …
             const response: SessionTokenResponse = await discovr.mintSessionToken("profile_abc123", { ttlMs: 120000, snapshotId: "Wm4rT9xKq2Lv7BnD" });
-            console.log(response);
+            console.log("Credential issued; expires at:", response.expiresAt);
         - lang: kotlin
           label: Kotlin
           source: |-
@@ -683,18 +786,18 @@ paths:
             // Construct DiscovrClient with your AuthStorage implementation (see SDK README).
             suspend fun example(client: DiscovrClient) {
                 val response: SessionTokenResponse = client.mintSessionToken(profileId = "profile_abc123", ttlMs = 120000, snapshotId = "Wm4rT9xKq2Lv7BnD")
-                println(response)
+                println("Credential issued; expires at: ${response.expiresAt}")
             }
         - lang: swift
           label: Swift
           source: |-
             import Discovr
 
-            let client = DiscovrClient(clientId: "your-client-id")
+            let client = await DiscovrClient(clientId: "your-client-id")
             // Response / argument types:
             // MintSessionTokenPayload, SessionTokenResponse
             let response: SessionTokenResponse = try await client.mintSessionToken(profileId: "profile_abc123", ttlMs: 120000, snapshotId: "Wm4rT9xKq2Lv7BnD")
-            print(response)
+            print("Credential issued; expires at: \(response.expiresAt)")
   /auth/demo-session:
     post:
       tags:
@@ -733,14 +836,21 @@ paths:
               schema:
                 $ref: "#/components/schemas/DemoSessionResponse"
         "400":
-          $ref: "#/components/responses/BadRequest"
-        "403":
-          description: |
-            `clientId` doesn't match a registered client.
+          description: Missing, invalid, or unregistered `clientId`.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+              examples:
+                missingClientId:
+                  summary: clientId is missing or empty
+                  value:
+                    error: invalid-input
+                    message: "Missing or invalid required field: clientId"
+                clientNotFound:
+                  summary: clientId does not match a registered client
+                  value:
+                    error: client-not-found
         "405":
           description: Method not allowed.
         "429":
@@ -752,6 +862,11 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+              examples:
+                demoUnavailable:
+                  summary: Demo sandbox provisioning is temporarily unavailable
+                  value:
+                    error: demo-unavailable
       x-codeSamples:
         - lang: javascript
           label: TypeScript
@@ -762,7 +877,7 @@ paths:
             const discovr = new DiscovrClient("your-client-id");
 
             const response: DemoSessionResponse = await discovr.startDemoSession("discovr-docs-playground", { ttlMs: 120000 });
-            console.log(response);
+            console.log("Credential issued; expires at:", response.expiresAt);
         - lang: kotlin
           label: Kotlin
           source: |-
@@ -773,18 +888,18 @@ paths:
             // Construct DiscovrClient with your AuthStorage implementation (see SDK README).
             suspend fun example(client: DiscovrClient) {
                 val response: DemoSessionResponse = client.startDemoSession(clientId = "discovr-docs-playground", ttlMs = 120000)
-                println(response)
+                println("Credential issued; expires at: ${response.expiresAt}")
             }
         - lang: swift
           label: Swift
           source: |-
             import Discovr
 
-            let client = DiscovrClient(clientId: "your-client-id")
+            let client = await DiscovrClient(clientId: "your-client-id")
             // Response / argument types:
             // DemoSessionRequest, DemoSessionResponse
             let response: DemoSessionResponse = try await client.startDemoSession(clientId: "discovr-docs-playground", ttlMs: 120000)
-            print(response)
+            print("Credential issued; expires at: \(response.expiresAt)")
   /auth/session:
     delete:
       tags:
@@ -817,6 +932,19 @@ paths:
                 $ref: "#/components/schemas/SignOutResponse"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: |
+            Wrong credential tier — you sent a session token where a refresh token is required (`wrong-token-kind`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+              examples:
+                wrongTokenKind:
+                  summary: A session token was sent instead of a refresh token
+                  value:
+                    error: wrong-token-kind
+                    expected: refresh
         "405":
           description: Method not allowed.
         "429":
@@ -853,7 +981,7 @@ paths:
           source: |-
             import Discovr
 
-            let client = DiscovrClient(clientId: "your-client-id")
+            let client = await DiscovrClient(clientId: "your-client-id")
             // Response / argument types:
             // SignOutResponse
             let response: SignOutResponse = try await client.signOutSession()
@@ -931,7 +1059,7 @@ paths:
           source: |-
             import Discovr
 
-            let client = DiscovrClient(clientId: "your-client-id")
+            let client = await DiscovrClient(clientId: "your-client-id")
             // Response / argument types:
             // CreatePagePayload, CreatePageResponse, FilterSpec
             let response: CreatePageResponse = try await client.createPage(pageFilters: FilterSpec(media_type: "movie"))
@@ -1013,7 +1141,7 @@ paths:
           source: |-
             import Discovr
 
-            let client = DiscovrClient(clientId: "your-client-id")
+            let client = await DiscovrClient(clientId: "your-client-id")
             // Response / argument types:
             // GenrePagesResponse
             let response: GenrePagesResponse = try await client.listGenrePages(mediaType: DiscovrAPI.MediaType_listGenrePages.movie)
@@ -1102,7 +1230,7 @@ paths:
           source: |-
             import Discovr
 
-            let client = DiscovrClient(clientId: "your-client-id")
+            let client = await DiscovrClient(clientId: "your-client-id")
             // Response / argument types:
             // ProviderPagesResponse
             let response: ProviderPagesResponse = try await client.listProviderPages(mediaType: DiscovrAPI.MediaType_listProviderPages.movie, limit: 20)
@@ -1180,7 +1308,7 @@ paths:
           source: |-
             import Discovr
 
-            let client = DiscovrClient(clientId: "your-client-id")
+            let client = await DiscovrClient(clientId: "your-client-id")
             // Response / argument types:
             // Page
             let response: Page = try await client.getPage(pageId: "example")
@@ -1272,7 +1400,7 @@ paths:
           source: |-
             import Discovr
 
-            let client = DiscovrClient(clientId: "your-client-id")
+            let client = await DiscovrClient(clientId: "your-client-id")
             // Response / argument types:
             // GetRowsResponse
             let response: GetRowsResponse = try await client.getRows(pageId: "example", nextPageToken: "example", limit: 5)
@@ -1355,7 +1483,7 @@ paths:
           source: |-
             import Discovr
 
-            let client = DiscovrClient(clientId: "your-client-id")
+            let client = await DiscovrClient(clientId: "your-client-id")
             // Response / argument types:
             // Row
             let response: Row = try await client.getRow(pageId: "example", rowId: "example")
@@ -1451,7 +1579,7 @@ paths:
           source: |-
             import Discovr
 
-            let client = DiscovrClient(clientId: "your-client-id")
+            let client = await DiscovrClient(clientId: "your-client-id")
             // Response / argument types:
             // GetRowItemsResponse
             let response: GetRowItemsResponse = try await client.getRowItems(pageId: "example", rowId: "example", nextPageToken: "example", limit: 10)
@@ -1530,7 +1658,7 @@ paths:
           source: |-
             import Discovr
 
-            let client = DiscovrClient(clientId: "your-client-id")
+            let client = await DiscovrClient(clientId: "your-client-id")
             // Response / argument types:
             // GetProfilesResponse
             let response: GetProfilesResponse = try await client.getProfiles()
@@ -1608,7 +1736,7 @@ paths:
           source: |-
             import Discovr
 
-            let client = DiscovrClient(clientId: "your-client-id")
+            let client = await DiscovrClient(clientId: "your-client-id")
             // Response / argument types:
             // AvatarMediaType, CreateProfilePayload, CreateProfileResponse
             let response: CreateProfileResponse = try await client.createProfile(name: "Sci-Fi Lover", avatarUrl: "https://example.com/avatar.jpg", avatarMediaType: "image/png")
@@ -1686,7 +1814,7 @@ paths:
           source: |-
             import Discovr
 
-            let client = DiscovrClient(clientId: "your-client-id")
+            let client = await DiscovrClient(clientId: "your-client-id")
             // Response / argument types:
             // Profile
             let response: Profile = try await client.getProfile(profileId: "profile_abc123xyz")
@@ -1778,7 +1906,7 @@ paths:
           source: |-
             import Discovr
 
-            let client = DiscovrClient(clientId: "your-client-id")
+            let client = await DiscovrClient(clientId: "your-client-id")
             // Response / argument types:
             // AvatarMediaType, Profile, UpdateProfilePayload
             let response: Profile = try await client.updateProfile(profileId: "profile_abc123xyz", name: "Action Movie Fan", avatarUrl: "https://example.com/new-avatar.jpg", avatarMediaType: "image/png")
@@ -1856,7 +1984,7 @@ paths:
           source: |-
             import Discovr
 
-            let client = DiscovrClient(clientId: "your-client-id")
+            let client = await DiscovrClient(clientId: "your-client-id")
             // Response / argument types:
             // DeleteProfileResponse
             let response: DeleteProfileResponse = try await client.deleteProfile(profileId: "profile_abc123xyz")
@@ -1964,7 +2092,7 @@ paths:
           source: |-
             import Discovr
 
-            let client = DiscovrClient(clientId: "your-client-id")
+            let client = await DiscovrClient(clientId: "your-client-id")
             // Response / argument types:
             // Rating, TitleListResponse
             let response: TitleListResponse = try await client.getTitles(rating: "liked", watchlist: true, watched: true, nextPageToken: "example", limit: 10)
@@ -2056,7 +2184,7 @@ paths:
           source: |-
             import Discovr
 
-            let client = DiscovrClient(clientId: "your-client-id")
+            let client = await DiscovrClient(clientId: "your-client-id")
             // Response / argument types:
             // TitleState
             let response: TitleState = try await client.getTitleState(mediaId: "MV_550", providers: false)
@@ -2143,7 +2271,7 @@ paths:
           source: |-
             import Discovr
 
-            let client = DiscovrClient(clientId: "your-client-id")
+            let client = await DiscovrClient(clientId: "your-client-id")
             // Response / argument types:
             // SeasonState
             let response: SeasonState = try await client.getSeasonState(mediaId: "TV_1396", seasonNumber: 1)
@@ -2231,7 +2359,7 @@ paths:
           source: |-
             import Discovr
 
-            let client = DiscovrClient(clientId: "your-client-id")
+            let client = await DiscovrClient(clientId: "your-client-id")
             // Response / argument types:
             // Rating, SetRatingPayload, TitleState
             let response: TitleState = try await client.setRating(mediaId: "MV_550", value: "liked")
@@ -2306,7 +2434,7 @@ paths:
           source: |-
             import Discovr
 
-            let client = DiscovrClient(clientId: "your-client-id")
+            let client = await DiscovrClient(clientId: "your-client-id")
             // Response / argument types:
             // TitleState
             let response: TitleState = try await client.clearRating(mediaId: "MV_550")
@@ -2382,7 +2510,7 @@ paths:
           source: |-
             import Discovr
 
-            let client = DiscovrClient(clientId: "your-client-id")
+            let client = await DiscovrClient(clientId: "your-client-id")
             // Response / argument types:
             // TitleState
             let response: TitleState = try await client.addToWatchlist(mediaId: "MV_550")
@@ -2457,7 +2585,7 @@ paths:
           source: |-
             import Discovr
 
-            let client = DiscovrClient(clientId: "your-client-id")
+            let client = await DiscovrClient(clientId: "your-client-id")
             // Response / argument types:
             // TitleState
             let response: TitleState = try await client.removeFromWatchlist(mediaId: "MV_550")
@@ -2556,7 +2684,7 @@ paths:
           source: |-
             import Discovr
 
-            let client = DiscovrClient(clientId: "your-client-id")
+            let client = await DiscovrClient(clientId: "your-client-id")
             // Response / argument types:
             // TitleState
             let response: TitleState = try await client.markWatched(mediaId: "TV_1396", season: 1, episode: 5)
@@ -2654,7 +2782,7 @@ paths:
           source: |-
             import Discovr
 
-            let client = DiscovrClient(clientId: "your-client-id")
+            let client = await DiscovrClient(clientId: "your-client-id")
             // Response / argument types:
             // TitleState
             let response: TitleState = try await client.markUnwatched(mediaId: "TV_1396", season: 1, episode: 5)
@@ -2740,7 +2868,7 @@ paths:
           source: |-
             import Discovr
 
-            let client = DiscovrClient(clientId: "your-client-id")
+            let client = await DiscovrClient(clientId: "your-client-id")
             // Response / argument types:
             // PlaybackListResponse
             let response: PlaybackListResponse = try await client.getPlaybackItems(nextPageToken: "example", limit: 10)
@@ -2817,7 +2945,7 @@ paths:
           source: |-
             import Discovr
 
-            let client = DiscovrClient(clientId: "your-client-id")
+            let client = await DiscovrClient(clientId: "your-client-id")
             // Response / argument types:
             // SuccessMessage
             let response: SuccessMessage = try await client.deletePlaybackItem(mediaId: "MV_550")
@@ -2918,7 +3046,7 @@ paths:
           source: |-
             import Discovr
 
-            let client = DiscovrClient(clientId: "your-client-id")
+            let client = await DiscovrClient(clientId: "your-client-id")
             // Response / argument types:
             // EpisodeRef, ScrobbleProgressBody, ScrobbleResponse
             let response: ScrobbleResponse = try await client.scrobble(mediaId: "TV_1396", progress: 42.5, tv: EpisodeRef(season: 2, episode: 5))
@@ -3007,7 +3135,7 @@ paths:
           source: |-
             import Discovr
 
-            let client = DiscovrClient(clientId: "your-client-id")
+            let client = await DiscovrClient(clientId: "your-client-id")
             // Response / argument types:
             // ImportHistoryPayload, TitleState
             let response: TitleState = try await client.importHistory(mediaId: "TV_1396", imported: "trakt", updatedAt: "2023-01-15T20:00:00.000Z", season: 1, episode: 5)
@@ -3087,7 +3215,7 @@ paths:
           source: |-
             import Discovr
 
-            let client = DiscovrClient(clientId: "your-client-id")
+            let client = await DiscovrClient(clientId: "your-client-id")
             // Response / argument types:
             // MediaResponse
             let response: MediaResponse = try await client.getMedia(mediaId: "example")
@@ -3169,7 +3297,7 @@ paths:
           source: |-
             import Discovr
 
-            let client = DiscovrClient(clientId: "your-client-id")
+            let client = await DiscovrClient(clientId: "your-client-id")
             // Response / argument types:
             // MediaAssetsResponse
             let response: MediaAssetsResponse = try await client.getMediaAssets(mediaId: "example")
@@ -3278,7 +3406,7 @@ paths:
           source: |-
             import Discovr
 
-            let client = DiscovrClient(clientId: "your-client-id")
+            let client = await DiscovrClient(clientId: "your-client-id")
             // Response / argument types:
             // SkipSegmentsResponse
             let response: SkipSegmentsResponse = try await client.getMediaSegments(mediaId: "example", season: 1, episode: 2, durationMs: 2880000)
@@ -3372,7 +3500,7 @@ paths:
           source: |-
             import Discovr
 
-            let client = DiscovrClient(clientId: "your-client-id")
+            let client = await DiscovrClient(clientId: "your-client-id")
             // Response / argument types:
             // SeasonDetailsResponse
             let response: SeasonDetailsResponse = try await client.getSeasonDetails(mediaId: "example", seasonNumber: 1, language: "en")
@@ -3468,7 +3596,7 @@ paths:
           source: |-
             import Discovr
 
-            let client = DiscovrClient(clientId: "your-client-id")
+            let client = await DiscovrClient(clientId: "your-client-id")
             // Response / argument types:
             // SimilarResponse
             let response: SimilarResponse = try await client.getSimilarRecommendations(mediaId: "example", language: "en-US", page: 1)
@@ -3560,7 +3688,7 @@ paths:
           source: |-
             import Discovr
 
-            let client = DiscovrClient(clientId: "your-client-id")
+            let client = await DiscovrClient(clientId: "your-client-id")
             // Response / argument types:
             // SearchResponse
             let response: SearchResponse = try await client.searchMedia(query: "avatar", q: "avatar", page: 1)
@@ -3644,7 +3772,7 @@ paths:
           source: |-
             import Discovr
 
-            let client = DiscovrClient(clientId: "your-client-id")
+            let client = await DiscovrClient(clientId: "your-client-id")
             // Response / argument types:
             // ProfileImagesResponse
             let response: ProfileImagesResponse = try await client.getProfileImages(limit: 16, pageToken: "example")
@@ -3791,7 +3919,7 @@ paths:
           source: |-
             import Discovr
 
-            let client = DiscovrClient(clientId: "your-client-id")
+            let client = await DiscovrClient(clientId: "your-client-id")
             // Response / argument types:
             // GifSearchResponse
             let response: GifSearchResponse = try await client.searchGifs(q: "happy dance", limit: 20, pos: "1:20", contentfilter: DiscovrAPI.Contentfilter_searchGifs.high, country: "US", locale: "en_US")
@@ -3806,7 +3934,7 @@ components:
 
         - **Identity tier** (`/profiles`, `/pages/genres`, `/pages/providers`, `/auth/session-token`, `/auth/session`)
           — your refresh token (`rt_<hex>`), valid for 90 days.
-        - **Session tier** (`/pages/*`, `/profile/*`) — the session token
+        - **Session tier** (`/pages/*`, `/profile/*`, `/media/*`, `/search`) — the session token
           returned by `POST /auth/session-token`, valid for 30 minutes.
 
         Format: `Authorization: Bearer {token}`
@@ -3996,8 +4124,8 @@ components:
         sessionToken:
           type: string
           description: |
-            Your session credential, valid for 30 minutes. Send it as the bearer in the `Authorization` header for all session-tier endpoints (`/pages/*`, `/profile/*`).
-          example: sess_4f9c1a7e2b...
+            Your session credential, valid for 30 minutes. Send it as the bearer in the `Authorization` header for all session-tier endpoints (`/pages/*`, `/profile/*`, `/media/*`, `/search`).
+          example: dG9rZW5faGVhZGVy.dG9rZW5fcGF5bG9hZA.k9xQmPz1VbT6uYhN4oWcE8sA2dF5gLrXiUqZjKvBe
         snapshotId:
           type: string
           description: |
@@ -4075,7 +4203,7 @@ components:
             The single-use authorization code Discovr delivered to your app (a `postMessage` to the sign-in
             window's opener, or the `code` query parameter on your redirect URL). It expires after 60 seconds and is
             useless without `codeVerifier`.
-          example: Gh2kd9QpXw3LmN7vRtYa.k3J9xQmPz1VbT6uYhN4oWcE8sA2dF5gLrXiUqZjKvBeM
+          example: Gh2kd9QpXw3LmN7vRtYa.k3J9xQmPz1VbT6uYhN4oWcE8sA2dF5gLrXiUqZjKvBe
         codeVerifier:
           type: string
           minLength: 43

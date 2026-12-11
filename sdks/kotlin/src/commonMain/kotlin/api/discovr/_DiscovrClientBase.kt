@@ -240,8 +240,8 @@ abstract class _DiscovrClientBase {
     suspend fun pollDeviceCode(deviceCode: String, deviceId: String? = null): DeviceCodePollResponse =
         publicApiCall { pollDeviceCode(deviceCode, DevicePollPayload(deviceId = deviceId)) }
 
-    suspend fun authorizeClientWeb(clientID: String, state: String, codeChallenge: String, codeChallengeMethod: DiscovrApi.CodeChallengeMethodAuthorizeClientWeb, redirectURL: String? = null, platform: DiscovrApi.PlatformAuthorizeClientWeb? = null): Unit =
-        publicApiCall { authorizeClientWeb(clientID, state, codeChallenge, codeChallengeMethod, redirectURL = redirectURL, platform = platform) }
+    suspend fun authorizeClientWeb(clientID: String, state: String, codeChallenge: String, codeChallengeMethod: DiscovrApi.CodeChallengeMethodAuthorizeClientWeb, redirectURL: String? = null, platform: DiscovrApi.PlatformAuthorizeClientWeb? = null, openerOrigin: String? = null, demo: Boolean? = false): Unit =
+        publicApiCall { authorizeClientWeb(clientID, state, codeChallenge, codeChallengeMethod, redirectURL = redirectURL, platform = platform, openerOrigin = openerOrigin, demo = demo) }
 
     suspend fun exchangeWebAuthCode(clientID: String, code: String, codeVerifier: String, deviceId: String? = null): RefreshTokenResponse =
         publicApiCall { exchangeWebAuthCode(WebTokenPayload(clientID = clientID, code = code, codeVerifier = codeVerifier, deviceId = deviceId)) }

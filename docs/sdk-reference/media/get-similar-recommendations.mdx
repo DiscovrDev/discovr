@@ -91,7 +91,7 @@ suspend fun example(client: DiscovrClient) {
 ```swift Swift
 import Discovr
 
-let client = DiscovrClient(clientId: "your-client-id")
+let client = await DiscovrClient(clientId: "your-client-id")
 // Response / argument types:
 // SimilarResponse
 let response: SimilarResponse = try await client.getSimilarRecommendations(mediaId: "example", language: "en-US", page: 1)

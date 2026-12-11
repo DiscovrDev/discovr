@@ -8,8 +8,8 @@ The Discovr API powers personalized recommendation experiences for your streamin
   endpoints — managing profiles, signing out the current device, and
   starting browsing sessions. Treat it as a credential.
 - **Session token** (short-lived, 30 minutes). Scoped to a selected
-  profile. Used for session-tier endpoints — pages, rows, items, and
-  writes to profile-scoped data.
+  profile. Used for session-tier endpoints — pages, rows, items, media
+  details, search, and writes to profile-scoped data.
 
 Sign in via the web flow or the device-code flow → receive a refresh
 token → call `POST /auth/session-token` with a chosen `profileId` → use

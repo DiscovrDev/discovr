@@ -37,8 +37,8 @@ Returns the title's updated `TitleState`.
   "mediaId": "string",
   "mediaType": "movie" /* enum: "movie", "tv" */,
   "rating": "liked" /* Rating: "liked", "disliked", "super_liked" */,
-  "watchlist": false,
-  "watched": false,
+  "watchlist": true,
+  "watched": true,
   "completed": false,
   "completedSeasons": ["integer"],
   "episodes": {
@@ -107,7 +107,7 @@ suspend fun example(client: DiscovrClient) {
 ```swift Swift
 import Discovr
 
-let client = DiscovrClient(clientId: "your-client-id")
+let client = await DiscovrClient(clientId: "your-client-id")
 // Response / argument types:
 // ImportHistoryPayload, TitleState
 let response: TitleState = try await client.importHistory(mediaId: "TV_1396", imported: "trakt", updatedAt: "2023-01-15T20:00:00.000Z", season: 1, episode: 5)

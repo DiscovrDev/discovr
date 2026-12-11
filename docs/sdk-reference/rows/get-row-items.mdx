@@ -59,7 +59,7 @@ Row IDs stay valid across a recommendations refresh, so a user can finish scroll
   "site": "string",
   "type": "string",
   "url": "string" /* uri */,
-  "official": false,
+  "official": true,
   "size": 1080,
   "iso_639_1": "string",
   "iso_3166_1": "string",
@@ -143,7 +143,7 @@ suspend fun example(client: DiscovrClient) {
 ```swift Swift
 import Discovr
 
-let client = DiscovrClient(clientId: "your-client-id")
+let client = await DiscovrClient(clientId: "your-client-id")
 // Response / argument types:
 // GetRowItemsResponse
 let response: GetRowItemsResponse = try await client.getRowItems(pageId: "example", rowId: "example", nextPageToken: "example", limit: 10)

@@ -95,7 +95,7 @@ suspend fun example(client: DiscovrClient) {
 ```swift Swift
 import Discovr
 
-let client = DiscovrClient(clientId: "your-client-id")
+let client = await DiscovrClient(clientId: "your-client-id")
 // Response / argument types:
 // GifSearchResponse
 let response: GifSearchResponse = try await client.searchGifs(q: "happy dance", limit: 20, pos: "1:20", contentfilter: DiscovrAPI.Contentfilter_searchGifs.high, country: "US", locale: "en_US")

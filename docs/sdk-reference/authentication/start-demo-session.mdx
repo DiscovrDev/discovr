@@ -55,7 +55,7 @@ const discovr = new DiscovrClient("your-client-id");
 const response: DemoSessionResponse = await discovr.startDemoSession("discovr-docs-playground", {
 	ttlMs: 120000,
 });
-console.log(response);
+console.log("Credential issued; expires at:", response.expiresAt);
 ```
 
 ```kotlin Kotlin
@@ -66,18 +66,18 @@ import api.discovr.models.DemoSessionResponse
 // Construct DiscovrClient with your AuthStorage implementation (see SDK README).
 suspend fun example(client: DiscovrClient) {
     val response: DemoSessionResponse = client.startDemoSession(clientId = "discovr-docs-playground", ttlMs = 120000)
-    println(response)
+    println("Credential issued; expires at: ${response.expiresAt}")
 }
 ```
 
 ```swift Swift
 import Discovr
 
-let client = DiscovrClient(clientId: "your-client-id")
+let client = await DiscovrClient(clientId: "your-client-id")
 // Response / argument types:
 // DemoSessionRequest, DemoSessionResponse
 let response: DemoSessionResponse = try await client.startDemoSession(clientId: "discovr-docs-playground", ttlMs: 120000)
-print(response)
+print("Credential issued; expires at: \(response.expiresAt)")
 ```
 
 </CodeGroup>

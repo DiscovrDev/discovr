@@ -17,6 +17,11 @@ func handleSignInWithErrorHandling(client: DiscovrClient, presentationAnchor: AS
     } catch AuthError.cancelled {
         // They closed the sheet or pressed Cancel. Usually best answered with silence.
         print("User cancelled sign-in")
+    } catch AuthError.accessNotGranted {
+        // Account is still on the closed-alpha waitlist — let them try another account.
+        print("This account isn't in the alpha yet. Try another account.")
+    } catch AuthError.legalAcceptanceRequired {
+        print("Please accept the latest Terms on discovr.media, then try again.")
     } catch let error as AuthError {
         print("Sign-in failed: \(error)")
     } catch {

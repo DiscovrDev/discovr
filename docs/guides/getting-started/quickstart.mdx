@@ -244,7 +244,7 @@ for await state in await client.authStateStream {
 
 ## 4. Select a profile
 
-Each account can have multiple profiles — one per household member. List them and let the user pick one before calling the browse API.
+Each account can have multiple profiles — one per household member. List them and let the user pick one before calling the browse API (a brand-new account can have zero profiles, so guard against an empty list and send the user to [`createProfile()`](/sdk-reference/profiles/create-profile) if needed).
 
 {/* sample: profiles-select */}
 
@@ -253,6 +253,10 @@ Each account can have multiple profiles — one per household member. List them 
 ```typescript TypeScript
 const { profiles } = await client.getProfiles();
 // e.g. [{ id: "prof_abc", name: "Alice" }, { id: "prof_def", name: "Bob" }]
+if (profiles.length === 0) {
+	// New accounts can have zero profiles — show your create-profile UI first.
+	return;
+}
 
 await client.selectProfile(profiles[0].id);
 // Profile active — you can start fetching
@@ -261,16 +265,21 @@ await client.selectProfile(profiles[0].id);
 ```kotlin Kotlin
 val result = client.getProfiles()
 // e.g. profiles named "Alice" and "Bob"
+val active = result.profiles.firstOrNull() ?: return // New accounts can have zero profiles
 
-client.selectProfile(result.profiles.first().id)
+client.selectProfile(active.id)
 // Profile active — you can start fetching
 ```
 
 ```swift Swift
 let result = try await client.getProfiles()
 // e.g. profiles named "Alice" and "Bob"
+guard let active = result.profiles.first else {
+    // New accounts can have zero profiles — show your create-profile UI first.
+    return
+}
 
-try await client.selectProfile(profileId: result.profiles[0].id)
+try await client.selectProfile(profileId: active.id)
 // Profile active — you can start fetching
 ```
 

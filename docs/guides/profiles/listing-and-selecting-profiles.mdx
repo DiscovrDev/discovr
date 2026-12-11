@@ -57,8 +57,11 @@ Example layout only—your tiles and “add profile” placement are yours; the 
 <Tip>
 	Subscribe to [`onAuthStateChanged()`](/sdk-reference/authentication/on-auth-state-changed) (or
 	Kotlin `authState` / Swift `authStateStream`) to refresh chrome when profile changes or sign-out
-	occurs. Subscribe to [`onSessionRefreshed()`](/sdk-reference/authentication/on-session-refreshed)
-	when you need to rebuild homepage data after snapshot turnover.
+	occurs. Subscribe to
+	[`onRecommendationsChanged()`](/sdk-reference/authentication/on-recommendations-changed) (Kotlin
+	`recommendationChanges` / Swift `recommendationChangeStream`) when you need to rebuild homepage
+	data after recommendations turn over — unlike `onSessionRefreshed()`, it only fires when rows
+	actually change, not on routine credential renewals.
 </Tip>
 
 ## Example: list → select → first session API
@@ -71,32 +74,48 @@ Example layout only—your tiles and “add profile” placement are yours; the 
 const client = new DiscovrClient("your-client-id");
 
 const { profiles } = await client.getProfiles();
+if (profiles.length === 0) {
+	// Send the user to your "Create profile" flow first
+	navigate("/profiles/new");
+	return;
+}
 const chosen = profiles[0]; // replace with tile the user tapped
 
 await client.selectProfile(chosen.id);
 
 if (!client.hasActiveProfile()) throw new Error("No profile selected yet");
 const page = await client.createPage();
+console.log(page.id);
 ```
 
 ```kotlin Kotlin
 val profiles = client.getProfiles().profiles
-val chosen = profiles.first() // replace with user's selection
+val chosen = profiles.firstOrNull() ?: run {
+    // Send the user to your "Create profile" flow first
+    navigate("/profiles/new")
+    return
+} // replace with user's selection
 
 client.selectProfile(chosen.id)
 
 if (!client.hasActiveProfile) error("No profile selected yet")
 val page = client.createPage()
+println(page.id)
 ```
 
 ```swift Swift
 let list = try await client.getProfiles()
-guard let chosen = list.profiles.first else { fatalError("No profiles—create one first") }
+guard let chosen = list.profiles.first else {
+    // Send the user to your "Create profile" flow first
+    navigate("/profiles/new")
+    return
+}
 
 try await client.selectProfile(profileId: chosen.id)
 
 guard await client.hasActiveProfile else { throw NSError(domain: "", code: 1) }
 let page = try await client.createPage()
+print(page.id)
 ```
 
 </CodeGroup>

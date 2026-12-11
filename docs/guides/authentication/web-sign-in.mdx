@@ -54,8 +54,12 @@ const client = new DiscovrClient("your-client-id");
 // Sign in with popup (web) or redirect
 await client.signInWithPopup();
 
-// List profiles and pick one
+// List profiles and pick one (new accounts can start with zero profiles)
 const { profiles } = await client.getProfiles();
+if (profiles.length === 0) {
+	// Show your create-profile UI and call client.createProfile(...) first
+	return;
+}
 await client.selectProfile(profiles[0].id);
 
 // Ready to call API
@@ -80,11 +84,12 @@ fun startWebSignIn(client: DiscovrClient, context: Context) {
 suspend fun finishWebSignIn(client: DiscovrClient, uri: String) {
     if (!client.handleRedirectUri(uri)) return
 
-    // List profiles
+    // List profiles (new accounts can start with zero profiles)
     val profiles = client.getProfiles().profiles
+    val active = profiles.firstOrNull() ?: return // Show your create-profile UI first
 
     // Select first profile
-    client.selectProfile(profiles.first().id)
+    client.selectProfile(active.id)
 
     println("Signed in, profile active")
 }
@@ -102,11 +107,15 @@ func signInWithWeb(client: DiscovrClient, presentationAnchor: ASPresentationAnch
             presentationAnchor: presentationAnchor
         )
 
-        // List profiles
-        let profiles = try await client.getProfiles()
+        // List profiles (new accounts can start with zero profiles)
+        let profiles = try await client.getProfiles().profiles
+        guard let active = profiles.first else {
+            // Show your create-profile UI first
+            return
+        }
 
         // Select first profile
-        try await client.selectProfile(profileId: profiles.profiles[0].id)
+        try await client.selectProfile(profileId: active.id)
 
         print("Signed in, profile active")
     } catch {
@@ -116,6 +125,43 @@ func signInWithWeb(client: DiscovrClient, presentationAnchor: ASPresentationAnch
 ```
 
 </CodeGroup>
+
+### Full-page redirect in the browser (TypeScript)
+
+If your web app runs in environments where popups are often blocked (mobile Safari, in-app browsers, strict privacy extensions), use `signInWithWebAuth()` instead of `signInWithPopup()`. Start the redirect on your sign-in button, then call `handleRedirectResult()` when the browser lands back on your registered callback URL:
+
+```typescript TypeScript
+import { DiscovrClient } from "discovr";
+
+const client = new DiscovrClient("your-client-id");
+
+// 1. On your sign-in button click (navigates the page to Discovr):
+async function startSignIn() {
+	await client.signInWithWebAuth(`${window.location.origin}/auth/callback`);
+}
+
+// 2. On your /auth/callback route (or app startup):
+async function finishSignIn() {
+	const result = await client.handleRedirectResult();
+	if (!result) {
+		// Not a Discovr sign-in return (or state did not match)
+		return;
+	}
+
+	const { profiles } = await client.getProfiles();
+	if (profiles.length === 0) {
+		// Prompt the user to create their first profile
+		return;
+	}
+	await client.selectProfile(profiles[0].id);
+}
+```
+
+<Note>
+	The browser redirect flow stores its PKCE verifier and `state` in `localStorage` before navigating
+	away, so your callback URL must be on the **same origin** as the page that called
+	`signInWithWebAuth()` and `localStorage` must be enabled.
+</Note>
 
 ## How it works
 
@@ -157,22 +203,25 @@ sequenceDiagram
 </Note>
 
 <Tip>
-	Use popups for better UX in web apps. Use redirects for mobile apps built with frameworks like
-	React Native or Flutter.
+	Use popups (`signInWithPopup()`) for desktop web apps when you don't want to leave the current
+	page. Prefer redirects (`signInWithWebAuth()`) on mobile web, inside embedded webviews, and in
+	native mobile apps, where nested popups are frequently blocked.
 </Tip>
 
 ## Registering your redirect URL
 
-**Only the redirect flow needs one.** `signInWithPopup()` hands a one-time code straight back to the page that opened the popup, so there is no callback URL to register and nothing to configure — if that's your whole integration, you can skip this section. `signInWithWebAuth()` is the one that sends the user away and brings them back, and that return address has to be registered in advance.
+**Both `signInWithPopup()` and `signInWithWebAuth()` require registering your app in the Discovr dashboard under Clients → Redirect URLs.**
 
-Every redirect URL you pass to `signInWithWebAuth()` must be registered on your client in the Discovr dashboard, under **Clients → Redirect URLs**. Sign-in fails before the consent screen if it isn't — so a stolen client ID can't be used to send someone's session anywhere else.
+- **`signInWithPopup()`** sends your page's origin (`window.location.origin`) as `openerOrigin` so Discovr delivers the one-time authorization code exclusively to your window via `postMessage`. Your app's origin (or any callback URL on that origin, such as `https://yourapp.com` or `https://yourapp.com/callback`) must be registered in **Clients → Redirect URLs**, otherwise Discovr rejects the popup before the consent screen with `400 opener-origin-not-allowed`. Loopback origins (`http://localhost:...` and `http://127.0.0.1:...`) are allowed automatically for local development.
+- **`signInWithWebAuth()`** redirects the user away and brings them back to the exact `redirectURL` you pass. Every `redirectURL` must be registered under **Clients → Redirect URLs** in advance, or sign-in fails before the consent screen with `400 redirect-uri-not-registered` — so a stolen client ID can't be used to send someone's session anywhere else.
 
-| Your app      | Register                              | Notes                                                                                       |
-| ------------- | ------------------------------------- | ------------------------------------------------------------------------------------------- |
-| Web           | `https://yourapp.com/callback`        | Must be `https`.                                                                            |
-| iOS / Android | `com.yourcompany.app://auth/callback` | A reverse-DNS scheme you own. **No website required.**                                      |
-| Desktop / CLI | `http://127.0.0.1/callback`           | The port is matched as a wildcard, so binding an ephemeral port at runtime works.           |
-| TV / set-top  | —                                     | Use the [device code flow](/guides/authentication/device-code) instead; it has no redirect. |
+| Your app       | Register                              | Notes                                                                                       |
+| -------------- | ------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Web (popup)    | `https://yourapp.com` (or callback)   | Register the origin (`https://yourapp.com`) or any callback URL on that origin.             |
+| Web (redirect) | `https://yourapp.com/callback`        | Must be `https` (exact scheme, host, port, and path).                                       |
+| iOS / Android  | `com.yourcompany.app://auth/callback` | A reverse-DNS scheme you own. **No website required.**                                      |
+| Desktop / CLI  | `http://127.0.0.1/callback`           | The port is matched as a wildcard, so binding an ephemeral port at runtime works.           |
+| TV / set-top   | —                                     | Use the [device code flow](/guides/authentication/device-code) instead; it has no redirect. |
 
 **Matching rules.** The comparison is exact on scheme, host, port, and path, with three deliberate exceptions: a trailing slash is ignored, query strings on the incoming request are ignored (and preserved on the way back, so you can round-trip your own state), and loopback ports are wildcarded. Paths are case-sensitive.
 
@@ -191,7 +240,12 @@ For native apps, declare the scheme with an `intent-filter` on Android or `CFBun
 <CodeGroup>
 
 ```typescript TypeScript
-import { AuthCancelledError, DiscovrClient } from "discovr";
+import {
+	AccessNotGrantedError,
+	AuthCancelledError,
+	DiscovrClient,
+	LegalAcceptanceRequiredError,
+} from "discovr";
 
 try {
 	await client.signInWithPopup();
@@ -199,6 +253,11 @@ try {
 	if (err instanceof AuthCancelledError) {
 		// They closed the window or pressed Cancel. Usually best answered with silence.
 		console.log("User cancelled sign-in");
+	} else if (err instanceof AccessNotGrantedError) {
+		// Account is still on the closed-alpha waitlist — let them try another account.
+		console.log("This account isn't in the alpha yet. Try another account.");
+	} else if (err instanceof LegalAcceptanceRequiredError) {
+		console.log("Please accept the latest Terms on discovr.media, then try again.");
 	} else if (err instanceof Error && err.message.startsWith("Failed to open popup")) {
 		console.log("Popup blocked. Allow popups for this site and retry.");
 	} else {
@@ -214,14 +273,17 @@ suspend fun completeWebSignIn(client: DiscovrClient, uri: String) {
         if (client.handleRedirectUri(uri)) {
             println("Sign-in successful")
         } else {
-            println("That link was not a sign-in return.")
+            // Either this link wasn't a Discovr callback or the state didn't match — ignore it safely.
+            println("That link was not a matching sign-in return.")
         }
     } catch (e: AuthCancelledError) {
         // They closed the browser or pressed Cancel. Usually best answered with silence.
         println("User cancelled sign-in")
-    } catch (e: IllegalStateException) {
-        // The state check failed: this return is not one the app started.
-        println("Sign-in failed: ${e.message}")
+    } catch (e: AccessNotGrantedError) {
+        // Account is still on the closed-alpha waitlist — let them try another account.
+        println("This account isn't in the alpha yet. Try another account.")
+    } catch (e: LegalAcceptanceRequiredError) {
+        println("Please accept the latest Terms on discovr.media, then try again.")
     } catch (e: DiscovrError) {
         println("Sign-in failed: ${e.message}")
     }
@@ -243,6 +305,11 @@ func handleSignInWithErrorHandling(client: DiscovrClient, presentationAnchor: AS
     } catch AuthError.cancelled {
         // They closed the sheet or pressed Cancel. Usually best answered with silence.
         print("User cancelled sign-in")
+    } catch AuthError.accessNotGranted {
+        // Account is still on the closed-alpha waitlist — let them try another account.
+        print("This account isn't in the alpha yet. Try another account.")
+    } catch AuthError.legalAcceptanceRequired {
+        print("Please accept the latest Terms on discovr.media, then try again.")
     } catch let error as AuthError {
         print("Sign-in failed: \(error)")
     } catch {
@@ -255,9 +322,11 @@ func handleSignInWithErrorHandling(client: DiscovrClient, presentationAnchor: AS
 
 **Common cases:**
 
-- **User cancels:** User closes the popup or presses Cancel. You get an `AuthCancelledError` (Swift: `AuthError.cancelled`), usually best answered with silence.
-- **Network error:** No internet or timeout. Show retry button.
-- **Invalid credentials:** User enters wrong email/password. SDK shows Discovr login UI, let user retry.
+- **User cancels:** User closes the popup/sheet or presses Cancel. You get an `AuthCancelledError` (Swift: `AuthError.cancelled`), usually best answered with silence.
+- **Account on closed-alpha waitlist:** You get an `AccessNotGrantedError` (Swift: `AuthError.accessNotGranted`). Tell the user their account isn't active yet and offer a button to try another account.
+- **Updated Terms required:** You get a `LegalAcceptanceRequiredError` (Swift: `AuthError.legalAcceptanceRequired`). Direct the user to [discovr.media](https://discovr.media) to review and accept the latest Terms, then let them retry sign-in.
+- **State mismatch / unrelated redirect:** `handleRedirectResult()` returns `null` in TypeScript and `handleRedirectUri()` returns `false` in Kotlin (neither throws) — ignore it safely.
+- **Network error:** No internet or timeout. Show a retry button.
 
 <Warning>
 	Never put refresh tokens in URLs or logs. You will not have to: what crosses the browser is a
@@ -275,7 +344,7 @@ Nothing about this flow is SDK-exclusive. The three official SDKs are a convenie
    An SDK does all of this for you; a manual integration takes it on, the same way any hand-rolled OAuth integration does in any language. Generate:
    - a random, unguessable `state`, and remember it (e.g. in your own session);
    - a random `codeVerifier` of 43 to 128 characters (32 random bytes, base64url, is 43), and remember that too, **but never put it in a URL**;
-   - the `code_challenge`: the SHA-256 of the verifier, base64url-encoded without padding.
+   - the `codeChallenge`: the SHA-256 of the verifier, base64url-encoded without padding.
 
    Then send the user's browser to:
 
@@ -287,18 +356,18 @@ Nothing about this flow is SDK-exclusive. The three official SDKs are a convenie
 
 2. **Handle the callback, then redeem the code**
 
-   Once the user signs in, their browser is redirected back to your own registered `redirectURL`, with a one-time `code` (or an `error`) and your `state`:
+   Once the user signs in, their browser is redirected back to your own registered `redirectURL`, with a one-time `code` (or an `error`, such as `authorization-cancelled` or `access-not-granted`) and your `state`:
 
    ```
    YOUR_CALLBACK?code=...&state=YOUR_STATE
    YOUR_CALLBACK?error=authorization-cancelled&state=YOUR_STATE
    ```
 
-   Compare the returned `state` against the value you generated in step 1. If it doesn't match, reject the callback — this comparison is the entire CSRF defense, and nothing else performs it on your behalf in a manual integration. Then trade the code for the credential from wherever you kept the verifier. The request carries no secret of its own, so a browser app can make it directly:
+   Compare the returned `state` against the value you generated in step 1. If it doesn't match, reject the callback — this comparison is the entire CSRF defense, and nothing else performs it on your behalf in a manual integration. Then trade the code for the credential from wherever you kept the verifier. Include an optional `deviceId` (32 lowercase hex characters, generated once per device install and kept across sign-outs) so signing in again on the same device replaces its previous credential cleanly. The request carries no secret of its own, so a browser app can make it directly:
 
    ```
    POST /auth/web/token
-   { "clientID": "YOUR_CLIENT_ID", "code": "...", "codeVerifier": "YOUR_VERIFIER" }
+   { "clientID": "YOUR_CLIENT_ID", "code": "...", "codeVerifier": "YOUR_VERIFIER", "deviceId": "7f3a91c2d4e85b60a1c97e24f8d03b5a" }
    ```
 
    Response: `{ "refreshToken": "...", "publicId": "...", "expiresAt": ... }`
@@ -318,11 +387,13 @@ Nothing about this flow is SDK-exclusive. The three official SDKs are a convenie
 4. **Use the session token for API calls**
 
    ```
-   GET /pages
+   POST /pages
    Authorization: Bearer <sessionToken>
+   Content-Type: application/json
+   {}
    ```
 
-   Everything from here is plain, already-documented REST — nothing about `/pages`, `/profile/*`, or any other endpoint is SDK-specific.
+   Response: `{ "id": "..." }` — then fetch its rows with `GET /pages/{pageId}/rows`. Everything from here is plain, already-documented REST — nothing about `/pages`, `/profile/*`, `/media/*`, or `/search` is SDK-specific.
 
 **No web server of your own?** Register a loopback redirect URL instead — `http://127.0.0.1/callback` — and the port is matched as a wildcard, so a local CLI tool or desktop app can bind whatever ephemeral port it gets at runtime and still complete step 2 above.
 

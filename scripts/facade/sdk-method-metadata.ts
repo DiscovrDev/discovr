@@ -64,7 +64,7 @@ export const SDK_METHOD_METADATA: SdkMethod[] = [
 		returns: {
 			type: "SignInResult | void",
 			description:
-				"TypeScript returns the sandbox's refreshToken, publicId, and expiresAt, used exactly like a real sign-in's. Kotlin and Swift return nothing — the SDK stores the credential and you carry on.",
+				'TypeScript returns a SignInResult with the sandbox\'s refreshToken and expiresAt (publicId is "" for demo sandboxes, since they are temporary accounts with no device-session entry). Kotlin and Swift return nothing — the SDK stores the credential and you carry on.',
 		},
 		snippets: {
 			typescript: `const client = new DiscovrClient("your-client-id");
@@ -100,17 +100,17 @@ let page = try await client.createPage()`,
 		},
 		summary: "Sign in with a popup window (web only)",
 		description:
-			"Opens a sign-in popup in the browser. The user signs in there and your app is signed in when the popup closes, without your page navigating away. It is the authorization code flow with PKCE, so no credential passes through the popup: the SDK redeems a one-time code itself. Rejects with AuthCancelledError if the user closes the window or presses Cancel. Browser-only — on Android use signInWithWebAuth(), and on iOS use signInWithWebAuth(), which presents the same flow natively.",
+			"Opens a sign-in popup in the browser. The user signs in there and your app is signed in when the popup closes, without your page navigating away. Register your app's origin (or a callback URL on that origin) under Clients → Redirect URLs in the Discovr dashboard — loopback origins work automatically for local development. It is the authorization code flow with PKCE, so no credential passes through the popup: the SDK redeems a one-time code itself. Rejects with AuthCancelledError if the user closes the window or presses Cancel, AccessNotGrantedError if the account is still on the closed-alpha waitlist, or LegalAcceptanceRequiredError if updated Terms must be accepted on discovr.media. Browser-only — on Android and iOS use signInWithWebAuth(), which presents the same flow natively.",
 		params: [],
 		returns: {
 			type: "SignInResult",
 			description:
-				"An object containing refreshToken, publicId, and expiresAt (90-day expiry timestamp).",
+				"An object containing refreshToken, publicId, and expiresAt (90-day expiry timestamp). The SDK stores the credential for you — never log refreshToken.",
 		},
 		snippets: {
 			typescript: `const client = new DiscovrClient("your-client-id");
 const result = await client.signInWithPopup();
-console.log("Signed in, refresh token:", result.refreshToken);`,
+console.log("Signed in; expires at:", new Date(result.expiresAt * 1000).toISOString());`,
 			kotlin: null,
 			swift: null,
 		},
@@ -182,7 +182,7 @@ try await client.signInWithWebAuth(
 		returns: {
 			type: "DeviceCodeResult",
 			description:
-				"An object containing userCode (short code for display), qrCode (base64 data URL), verificationUrl (where to send someone who can't scan: they type the code there), deviceCode (internal; keep it on the device), expiresIn (milliseconds), completion (settles when the flow ends: normal on sign-in, DeviceCodeDeniedError, DeviceCodeExpiredError or AuthCancelledError otherwise), and unsubscribe / cancel (stops polling).",
+				"An object containing userCode (short code for display), qrCode (base64 data URL), verificationUrl (where to send someone who can't scan: they type the code there), deviceCode (internal; keep it on the device), expiresIn (milliseconds), completion (settles when the flow ends: resolves on sign-in, or rejects with DeviceCodeDeniedError, DeviceCodeExpiredError, AccessNotGrantedError, LegalAcceptanceRequiredError, or AuthCancelledError), and unsubscribe / cancel (stops polling).",
 		},
 		snippets: {
 			typescript: `const client = new DiscovrClient("your-client-id");
@@ -598,7 +598,8 @@ print("Signed out")`,
 			swift: "var isSignedIn: Bool { get async }",
 		},
 		summary: "Check if a refresh token is held",
-		description: "Synchronous check whether the SDK has a valid refresh token (user is signed in).",
+		description:
+			"Checks whether the SDK currently holds a refresh token (user is signed in). Synchronous in TypeScript and Kotlin; async in Swift (`await client.isSignedIn`).",
 		params: [],
 		returns: {
 			type: "boolean / Bool",

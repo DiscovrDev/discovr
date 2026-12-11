@@ -76,7 +76,7 @@ suspend fun example(client: DiscovrClient) {
 ```swift Swift
 import Discovr
 
-let client = DiscovrClient(clientId: "your-client-id")
+let client = await DiscovrClient(clientId: "your-client-id")
 // Response / argument types:
 // SkipSegmentsResponse
 let response: SkipSegmentsResponse = try await client.getMediaSegments(mediaId: "example", season: 1, episode: 2, durationMs: 2880000)

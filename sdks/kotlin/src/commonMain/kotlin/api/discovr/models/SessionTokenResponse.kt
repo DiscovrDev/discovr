@@ -23,7 +23,7 @@ import kotlinx.serialization.encoding.*
 /**
  * The session token scoped to the selected profile. Valid for 30 minutes.
  *
- * @param sessionToken Your session credential, valid for 30 minutes. Send it as the bearer in the `Authorization` header for all session-tier endpoints (`/pages/_*`, `/profile/_*`). 
+ * @param sessionToken Your session credential, valid for 30 minutes. Send it as the bearer in the `Authorization` header for all session-tier endpoints (`/pages/_*`, `/profile/_*`, `/media/_*`, `/search`). 
  * @param snapshotId Identifies the set of recommendations the user is currently browsing. Keep it and send it back on your next call to this endpoint, so renewing their credential doesn't reshuffle what they're looking at.  Recommendations refresh roughly every 30 minutes; when they do, this value changes and pages come back re-ranked. Page IDs are unaffected. 
  * @param expiresAt When the session token expires, as a Unix timestamp (seconds).
  */
@@ -31,7 +31,7 @@ import kotlinx.serialization.encoding.*
 
 data class SessionTokenResponse (
 
-    /* Your session credential, valid for 30 minutes. Send it as the bearer in the `Authorization` header for all session-tier endpoints (`/pages/_*`, `/profile/_*`).  */
+    /* Your session credential, valid for 30 minutes. Send it as the bearer in the `Authorization` header for all session-tier endpoints (`/pages/_*`, `/profile/_*`, `/media/_*`, `/search`).  */
     @SerialName(value = "sessionToken") @Required val sessionToken: kotlin.String,
 
     /* Identifies the set of recommendations the user is currently browsing. Keep it and send it back on your next call to this endpoint, so renewing their credential doesn't reshuffle what they're looking at.  Recommendations refresh roughly every 30 minutes; when they do, this value changes and pages come back re-ranked. Page IDs are unaffected.  */

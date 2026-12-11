@@ -323,8 +323,8 @@ open class _DiscovrClientBase: @unchecked Sendable {
         return try await self._call { try await DiscovrAPI.pollDeviceCode(deviceCode: deviceCode, devicePollPayload: DevicePollPayload(deviceId: deviceId), apiConfiguration: self._publicConfig) }
     }
 
-    public func authorizeClientWeb(clientID: String, state: String, codeChallenge: String, codeChallengeMethod: DiscovrAPI.CodeChallengeMethod_authorizeClientWeb, redirectURL: String? = nil, platform: DiscovrAPI.Platform_authorizeClientWeb? = nil) async throws -> Void {
-        return try await self._call { try await DiscovrAPI.authorizeClientWeb(clientID: clientID, state: state, codeChallenge: codeChallenge, codeChallengeMethod: codeChallengeMethod, redirectURL: redirectURL, platform: platform, apiConfiguration: self._publicConfig) }
+    public func authorizeClientWeb(clientID: String, state: String, codeChallenge: String, codeChallengeMethod: DiscovrAPI.CodeChallengeMethod_authorizeClientWeb, redirectURL: String? = nil, platform: DiscovrAPI.Platform_authorizeClientWeb? = nil, openerOrigin: String? = nil, demo: Bool? = false) async throws -> Void {
+        return try await self._call { try await DiscovrAPI.authorizeClientWeb(clientID: clientID, state: state, codeChallenge: codeChallenge, codeChallengeMethod: codeChallengeMethod, redirectURL: redirectURL, platform: platform, openerOrigin: openerOrigin, demo: demo, apiConfiguration: self._publicConfig) }
     }
 
     @discardableResult

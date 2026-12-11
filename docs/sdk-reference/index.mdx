@@ -66,6 +66,7 @@ await new Promise<void>((resolve) => {
 });
 
 const { profiles } = await client.getProfiles();
+if (profiles.length === 0) throw new Error("Create a profile first");
 await client.selectProfile(profiles[0].id);
 
 const page = await client.createPage();
@@ -85,7 +86,8 @@ println("Enter code: ${code.userCode}")
 client.authState.first { it.signedIn }
 
 val profiles = client.getProfiles().profiles
-client.selectProfile(profiles.first().id)
+val first = profiles.firstOrNull() ?: error("Create a profile first")
+client.selectProfile(first.id)
 
 val page = client.createPage()
 val rows = client.getRows(page.id).rows
@@ -94,7 +96,7 @@ val rows = client.getRows(page.id).rows
 ```swift Swift
 import Discovr
 
-let client = DiscovrClient(clientId: "your-client-id")
+let client = await DiscovrClient(clientId: "your-client-id")
 
 // Show the code, then wait for the user to confirm it on another device.
 let code = try await client.signInWithDeviceCode()
@@ -105,7 +107,8 @@ for await state in await client.authStateStream where state.signedIn {
 }
 
 let profiles = try await client.getProfiles().profiles
-try await client.selectProfile(profileId: profiles[0].id)
+guard let first = profiles.first else { return }
+try await client.selectProfile(profileId: first.id)
 
 let page = try await client.createPage()
 let rows = try await client.getRows(pageId: page.id).rows

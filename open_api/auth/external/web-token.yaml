@@ -33,7 +33,7 @@ post:
             publicId: "MqXYz12abc"
             expiresAt: 1733088000
     "400":
-      description: A required field is missing, or the code, the verifier or the `deviceId` is malformed. A malformed `deviceId` is refused before the code is spent.
+      description: A required field is missing, the `clientID` is unknown, or the code, verifier, or `deviceId` is malformed. A malformed `deviceId` is refused before the code is spent.
       content:
         application/json:
           schema:
@@ -46,10 +46,14 @@ post:
             malformed:
               value:
                 error: "invalid-input"
+            clientNotFound:
+              summary: clientID is not registered or was deleted
+              value:
+                error: "client-not-found"
     "401":
       description: |
         The code cannot be redeemed. The `error` field is a machine-readable code, and every failed attempt
-        spends the code, so start a new sign-in rather than retrying.
+        against an issued code spends it, so start a new sign-in rather than retrying.
       content:
         application/json:
           schema:
@@ -59,6 +63,10 @@ post:
               summary: The verifier does not match the challenge the sign-in started with
               value:
                 error: "code-verifier-invalid"
+            notFound:
+              summary: The code does not match an approved sign-in request
+              value:
+                error: "session-not-found"
             expired:
               summary: The 60 seconds are up
               value:
@@ -67,10 +75,28 @@ post:
               summary: The code was already redeemed
               value:
                 error: "session-already-consumed"
+    "403":
+      description: |
+        The code was not issued for this client (`client-mismatch`), or the account cannot be issued a credential
+        right now (`access-not-granted` when still on the closed-alpha waitlist, or `legal-acceptance-required` when
+        updated Terms must be accepted on `discovr.media`). The code is consumed; start a new sign-in once resolved.
+      content:
+        application/json:
+          schema:
+            $ref: "../../shared/schemas.yaml#/ApiError"
+          examples:
             wrongClient:
               summary: The code belongs to a different client
               value:
                 error: "client-mismatch"
+            accessNotGranted:
+              summary: Account is on the closed-alpha waitlist
+              value:
+                error: "access-not-granted"
+            legalAcceptanceRequired:
+              summary: Account must accept updated Terms on discovr.media
+              value:
+                error: "legal-acceptance-required"
     "429":
       $ref: "../../shared/responses.yaml#/RateLimited"
     "500":

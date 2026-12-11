@@ -10,9 +10,10 @@ Opening a movie or TV title gives you a Discovr **`mediaId`** (**`MV_…`** · *
 - **Optional rail:** **[`getSimilarRecommendations()`](/sdk-reference/media/get-similar-recommendations)** for related titles—skip the section when it’s empty.
 
 <Note>
-	These calls need an active profile (they answer `401` without one), so
-	**[`selectProfile()`](/sdk-reference/authentication/select-profile)** has to have run first — see
-	[Profiles](/guides/profiles). Examples use **TypeScript / Kotlin / Swift** tabs.
+	These are session-tier endpoints and need an active profile: without one, the SDK throws
+	`NoProfileSelectedError` (and calling the HTTP endpoint directly with a refresh token returns `403
+	wrong-token-kind`). Run **[`selectProfile()`](/sdk-reference/authentication/select-profile)**
+	first — see [Profiles](/guides/profiles). Examples use **TypeScript / Kotlin / Swift** tabs.
 </Note>
 
 The screenshot is **illustrative**—backdrop, poster, synopsis, logos, episodes, similar row: keep what your product needs.
@@ -221,7 +222,7 @@ func loadSimilar(client: DiscovrClient, mediaId: String) async -> [SimilarResult
 
 - [Rows overview](/guides/rows) — where **`mediaId`** comes from on **`media`** / **`top_n`** items
 - [Pages overview](/guides/pages) — hero items also carry titles you can open in detail
-- [Error handling](/guides/reference/error-handling) — session refresh if a call fails with **`401`** after snapshot or token changes
+- [Error handling](/guides/reference/error-handling) — handling expired pagination cursors (`409 cursor-expired`), rate limits, and signed-out sessions (`401`)
 - SDK: [`getMedia()`](/sdk-reference/media/get-media) · [`getMediaAssets()`](/sdk-reference/media/get-media-assets) · [`getSeasonDetails()`](/sdk-reference/media/get-season-details) · [`getSimilarRecommendations()`](/sdk-reference/media/get-similar-recommendations) · [`getTitleState()`](/sdk-reference/profile-lists/get-title-state)
 - HTTP: **[Get media details](/api-reference/discovr/get-media)** · **[Get media assets](/api-reference/discovr/get-media-assets)** · **[Get season details](/api-reference/discovr/get-season-details)** · **[Similar recommendations](/api-reference/discovr/get-similar-recommendations)**
 

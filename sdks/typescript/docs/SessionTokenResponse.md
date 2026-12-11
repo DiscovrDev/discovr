@@ -18,7 +18,7 @@ import type { SessionTokenResponse } from 'discovr'
 
 // TODO: Update the object below with actual values
 const example = {
-  "sessionToken": sess_4f9c1a7e2b...,
+  "sessionToken": dG9rZW5faGVhZGVy.dG9rZW5fcGF5bG9hZA.k9xQmPz1VbT6uYhN4oWcE8sA2dF5gLrXiUqZjKvBe,
   "snapshotId": Wm4rT9xKq2Lv7BnD,
   "expiresAt": 1733091000,
 } satisfies SessionTokenResponse

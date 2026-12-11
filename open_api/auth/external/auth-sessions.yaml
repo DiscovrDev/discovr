@@ -29,6 +29,19 @@ delete:
             $ref: "./schemas.yaml#/SignOutResponse"
     "401":
       $ref: "../../shared/responses.yaml#/Unauthorized"
+    "403":
+      description: |
+        Wrong credential tier — you sent a session token where a refresh token is required (`wrong-token-kind`).
+      content:
+        application/json:
+          schema:
+            $ref: "../../shared/schemas.yaml#/ApiError"
+          examples:
+            wrongTokenKind:
+              summary: A session token was sent instead of a refresh token
+              value:
+                error: "wrong-token-kind"
+                expected: "refresh"
     "405":
       description: Method not allowed.
     "500":

@@ -32,8 +32,8 @@ Returns everything your UI needs to show the active profile's relationship with 
   "mediaId": "string",
   "mediaType": "movie" /* enum: "movie", "tv" */,
   "rating": "liked" /* Rating: "liked", "disliked", "super_liked" */,
-  "watchlist": false,
-  "watched": false,
+  "watchlist": true,
+  "watched": true,
   "completed": false,
   "completedSeasons": ["integer"],
   "episodes": {
@@ -97,7 +97,7 @@ suspend fun example(client: DiscovrClient) {
 ```swift Swift
 import Discovr
 
-let client = DiscovrClient(clientId: "your-client-id")
+let client = await DiscovrClient(clientId: "your-client-id")
 // Response / argument types:
 // TitleState
 let response: TitleState = try await client.getTitleState(mediaId: "MV_550", providers: false)

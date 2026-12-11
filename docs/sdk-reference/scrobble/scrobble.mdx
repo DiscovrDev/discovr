@@ -43,7 +43,7 @@ Send the viewer's real position when playback starts (not `0` when resuming), ab
 {
   "status": "string",
   "progress": 85,
-  "completed": false,
+  "completed": true,
   "completedSeasons": ["integer"]
 }
 ```
@@ -83,7 +83,7 @@ suspend fun example(client: DiscovrClient) {
 ```swift Swift
 import Discovr
 
-let client = DiscovrClient(clientId: "your-client-id")
+let client = await DiscovrClient(clientId: "your-client-id")
 // Response / argument types:
 // EpisodeRef, ScrobbleProgressBody, ScrobbleResponse
 let response: ScrobbleResponse = try await client.scrobble(mediaId: "TV_1396", progress: 42.5, tv: EpisodeRef(season: 2, episode: 5))

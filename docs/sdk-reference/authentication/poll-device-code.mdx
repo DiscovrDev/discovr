@@ -10,12 +10,14 @@ seconds and poll again. Once they approve, the response changes to `&#123; refre
 Store the `refreshToken` securely — it's your long-lived credential for all identity-tier calls.
 
 **Polling interval:** the server sets it and repeats it in every pending answer; it grows the longer
-the code has been waiting, so always use the latest value. The SDKs do this for you. Stop polling when
-you receive a `refreshToken` or a `401` error.
+the code has been waiting, so always use the latest value. The SDKs do this for you. **Stop polling** as soon as
+you receive a `refreshToken` or any `400`, `401`, `403`, or `404` response — none of those will recover on the same
+device code.
 
-A person can decline on their phone. Your next poll then returns `401` with `device-code-denied`
-straight away (and on every poll after, until the code expires), so you can say so on screen instead
-of waiting out the timeout.
+A person can decline on their phone (`401 device-code-denied`), or their account may be rejected immediately on
+the phone because it is still on the closed-alpha waitlist (`403 access-not-granted`) or needs to accept updated
+Terms (`403 legal-acceptance-required`). In each case your next poll returns that terminal error straight away
+so you can inform the viewer and offer a fresh code instead of waiting out the timeout.
 
 ## Parameters
 
@@ -63,7 +65,7 @@ const discovr = new DiscovrClient("your-client-id");
 const response: DeviceCodePollResponse = await discovr.pollDeviceCode("dvc_abc123xyz789", {
 	deviceId: "7f3a91c2d4e85b60a1c97e24f8d03b5a",
 });
-console.log(response);
+// Store credentials securely — never log tokens.
 ```
 
 ```kotlin Kotlin
@@ -74,18 +76,18 @@ import api.discovr.models.DevicePollPayload
 // Construct DiscovrClient with your AuthStorage implementation (see SDK README).
 suspend fun example(client: DiscovrClient) {
     val response: DeviceCodePollResponse = client.pollDeviceCode(deviceCode = "dvc_abc123xyz789", deviceId = "7f3a91c2d4e85b60a1c97e24f8d03b5a")
-    println(response)
+    // Store credentials securely — never log tokens.
 }
 ```
 
 ```swift Swift
 import Discovr
 
-let client = DiscovrClient(clientId: "your-client-id")
+let client = await DiscovrClient(clientId: "your-client-id")
 // Response / argument types:
 // DeviceCodePollResponse, DevicePollPayload
 let response: DeviceCodePollResponse = try await client.pollDeviceCode(deviceCode: "dvc_abc123xyz789", deviceId: "7f3a91c2d4e85b60a1c97e24f8d03b5a")
-print(response)
+// Store credentials securely — never log tokens.
 ```
 
 </CodeGroup>

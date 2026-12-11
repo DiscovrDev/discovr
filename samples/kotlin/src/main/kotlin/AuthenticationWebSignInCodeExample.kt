@@ -21,11 +21,12 @@ fun startWebSignIn(client: DiscovrClient, context: Context) {
 suspend fun finishWebSignIn(client: DiscovrClient, uri: String) {
     if (!client.handleRedirectUri(uri)) return
 
-    // List profiles
+    // List profiles (new accounts can start with zero profiles)
     val profiles = client.getProfiles().profiles
+    val active = profiles.firstOrNull() ?: return // Show your create-profile UI first
 
     // Select first profile
-    client.selectProfile(profiles.first().id)
+    client.selectProfile(active.id)
 
     println("Signed in, profile active")
 }

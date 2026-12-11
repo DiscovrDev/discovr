@@ -1,8 +1,14 @@
 import {
-	AccessNotGrantedError,
+	AuthTimeoutError,
 	CursorExpiredError,
 	DiscovrClient,
-	LegalAcceptanceRequiredError,
+	DiscovrError,
+	NoProfileSelectedError,
+	NotSignedInError,
+	ProfileNotFoundError,
+	RateLimitedError,
+	RequestLoopError,
+	TokenInvalidError,
 } from "discovr";
 
 export async function sample(client: DiscovrClient) {
@@ -16,16 +22,8 @@ export async function sample(client: DiscovrClient) {
 	try {
 		const page = await client.createPage();
 		// Use page normally
+		console.log(page.id);
 	} catch (err) {
-		if (err instanceof AccessNotGrantedError) {
-			// Account is still on the waitlist — show a waitlist screen, don't retry.
-			console.log("Your account isn't active yet.");
-			return;
-		}
-		if (err instanceof LegalAcceptanceRequiredError) {
-			console.log("Please accept the latest Terms to continue.");
-			return;
-		}
 		if (err instanceof CursorExpiredError) {
 			// A pagination token is no longer usable, typically because the
 			// recommendations turned over. The page id is still good: reload the
@@ -33,13 +31,40 @@ export async function sample(client: DiscovrClient) {
 			await restartPagination();
 			return;
 		}
+		if (err instanceof RateLimitedError) {
+			console.log(`Too many requests. Try again in ${err.retryInSeconds}s.`);
+			return;
+		}
+		if (err instanceof RequestLoopError) {
+			// Blocked locally by the SDK loop guard — fix the caller loop; don't auto-retry.
+			console.log(`Request loop detected. Pausing for ${err.retryInSeconds}s.`);
+			return;
+		}
+		if (err instanceof ProfileNotFoundError || err instanceof NoProfileSelectedError) {
+			// Active profile was deleted or none is selected — send the user to the profile picker.
+			navigate("/profiles");
+			return;
+		}
+		if (err instanceof NotSignedInError || err instanceof TokenInvalidError) {
+			// The user is signed out (or their credential was revoked).
+			await showSignInUI();
+			return;
+		}
+		if (err instanceof AuthTimeoutError) {
+			console.log("Request timed out. Check your connection and retry.");
+			return;
+		}
+		if (err instanceof DiscovrError) {
+			// Any other typed SDK error
+			console.log("Request failed:", err.code, err.message);
+			return;
+		}
 		switch (httpStatus(err)) {
 			case 401:
-				// The user is signed out. Nothing else produces a 401 any more.
+				// The user is signed out.
 				await showSignInUI();
 				break;
 			case 403:
-				// The SDK sent the wrong kind of credential — a bug, not a user problem.
 				console.log("Internal error. Please report this if it keeps happening.");
 				break;
 			case undefined:

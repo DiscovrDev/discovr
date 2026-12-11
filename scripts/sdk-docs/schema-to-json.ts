@@ -153,7 +153,8 @@ function schemaToJsonExample(
 								: "0.0";
 				}
 			} else if (propResolvedType === "boolean") {
-				propType = "false";
+				propType =
+					typeof propResolved.example === "boolean" ? String(propResolved.example) : "false";
 			} else if (propResolvedType === "array") {
 				const rawItem = propResolved.items as any;
 				const itemRef = peekRefName(rawItem);

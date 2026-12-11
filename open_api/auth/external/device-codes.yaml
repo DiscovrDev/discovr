@@ -13,10 +13,10 @@ post:
     Once they do, your next poll to `/auth/device-codes/{deviceCode}/poll` returns a refresh token.
 
     **Response format:**
-    - `format=json` (default) — returns `{ deviceCode, userCode, authQRCode, verificationUrl, expiresIn, interval }`. The `authQRCode` is a base64 data URL — drop it straight into an `<img>` tag. Show `verificationUrl` next to the code so people who can't scan can type `userCode` there.
+    - `format=json` (default) — returns `{ deviceCode, userCode, authQRCode, verificationUrl, expiresIn, interval }`. The `authQRCode` is a base64 data URL — drop it straight into an `<img>` tag (or decode the base64 payload on native platforms). Show `verificationUrl` next to the code so people who can't scan can type `userCode` there.
 
     Keep `deviceCode` on the device. It is what you poll with, so it is never put in the QR code or shown to the person; the QR code and the screen carry only `userCode`.
-    - `format=image` — returns a raw PNG binary. Handy if you're embedding the image directly without a data URL wrapper.
+    - `format=image` — returns only the raw PNG binary with no `deviceCode`, `userCode`, or `verificationUrl` metadata, so it cannot be used to poll for a token. Always use the default `format=json` when implementing a sign-in flow and render `authQRCode`.
 
     **QR code size:**
     Use the `size` parameter to match your display. TV screens benefit from larger codes (600–800 px). Default is 300 px.
@@ -40,7 +40,7 @@ post:
         type: string
         enum: [json, image]
         default: json
-      description: Response format. Use "image" for native clients to receive binary PNG directly.
+      description: Response format. Use the default `"json"` for sign-in flows; `"image"` returns only the raw PNG without `deviceCode` or `userCode`, so you cannot poll with it.
       example: json
   requestBody:
     required: true
@@ -68,10 +68,10 @@ post:
           schema:
             type: string
             format: binary
-            description: Binary PNG image of the QR code. Returned when `format=image` query parameter is set.
+            description: Binary PNG image of the QR code. Returned when `format=image` query parameter is set (contains no polling metadata).
           example: "(binary PNG data)"
     "400":
-      description: Bad request — missing or invalid clientID
+      description: Bad request — missing, invalid, or unregistered `clientID`
       content:
         application/json:
           schema:
@@ -85,11 +85,24 @@ post:
               summary: clientID is not registered
               value:
                 error: "client-not-found"
-    "401":
-      $ref: "../../shared/responses.yaml#/Unauthorized"
     "500":
       $ref: "../../shared/responses.yaml#/InternalServerError"
     "429":
       $ref: "../../shared/responses.yaml#/RateLimited"
     "503":
-      $ref: "../../shared/responses.yaml#/ServiceUnavailable"
+      description: |
+        Temporarily unable to issue a device code — either all short user codes are currently busy (`device-code-busy`)
+        or the API is temporarily paused (`service-unavailable`). Wait briefly and retry.
+      content:
+        application/json:
+          schema:
+            $ref: "../../shared/schemas.yaml#/ApiError"
+          examples:
+            deviceCodeBusy:
+              summary: Temporary user-code contention — retry after a brief delay
+              value:
+                error: "device-code-busy"
+            serviceUnavailable:
+              summary: API temporarily unavailable
+              value:
+                error: "service-unavailable"

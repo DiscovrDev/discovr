@@ -15,11 +15,11 @@ All URIs are relative to *https://api.discovr.media*
 
 <a id="authorizeClientWeb"></a>
 # **authorizeClientWeb**
-> authorizeClientWeb(clientID, state, codeChallenge, codeChallengeMethod, redirectURL, platform)
+> authorizeClientWeb(clientID, state, codeChallenge, codeChallengeMethod, redirectURL, platform, openerOrigin, demo)
 
 Redirect to web authentication
 
-Starts a web sign-in: sends the user&#39;s browser to the Discovr page where they sign in and approve your app. After they do, Discovr hands your app a short-lived, single-use **authorization code** (never the long-lived credential), and your app trades it for a refresh token with &#x60;POST /auth/web/token&#x60;. This is the OAuth authorization code flow with PKCE, so the SDKs do all of it for you.  - **&#x60;clientID&#x60;** — your registered app ID, so Discovr knows which app is requesting access. - **&#x60;state&#x60;** — your app&#39;s CSRF token. Discovr echoes it back unchanged so you can verify the response came from Discovr and not a third party. - **&#x60;codeChallenge&#x60;** / **&#x60;codeChallengeMethod&#x60;** — &#x60;base64url(SHA-256(verifier))&#x60; of a random &#x60;codeVerifier&#x60; you keep, and &#x60;S256&#x60;. Required on every request. - **&#x60;redirectURL&#x60;** — where to send the user after sign-in; it must be registered for your client. For a popup, send &#x60;openerOrigin&#x60; instead (the SDK does).  **What your app receives.** On your &#x60;redirectURL&#x60; as query parameters, or as a &#x60;postMessage&#x60; to the popup&#39;s opener: &#x60;{ code, state }&#x60; on success, or &#x60;{ error, state }&#x60; when the person cancels (&#x60;authorization-cancelled&#x60;) or sign-in cannot complete. &#x60;error&#x60; is one of the codes in &#x60;ApiError&#x60;. Check &#x60;state&#x60; first, then redeem &#x60;code&#x60; with your &#x60;codeVerifier&#x60;. 
+Starts a web sign-in: sends the user&#39;s browser to the Discovr page where they sign in and approve your app. After they do, Discovr hands your app a short-lived, single-use **authorization code** (never the long-lived credential), and your app trades it for a refresh token with &#x60;POST /auth/web/token&#x60;. This is the OAuth authorization code flow with PKCE, so the SDKs do all of it for you.  - **&#x60;clientID&#x60;** — your registered app ID, so Discovr knows which app is requesting access. - **&#x60;state&#x60;** — your app&#39;s CSRF token. Discovr echoes it back unchanged so you can verify the response came from Discovr and not a third party. - **&#x60;codeChallenge&#x60;** / **&#x60;codeChallengeMethod&#x60;** — &#x60;base64url(SHA-256(verifier))&#x60; of a random &#x60;codeVerifier&#x60; you keep, and &#x60;S256&#x60;. Required on every request. - **&#x60;redirectURL&#x60;** — where to send the user after sign-in; it must be registered for your client in the Discovr dashboard (&#x60;Clients → Redirect URLs&#x60;). - **&#x60;openerOrigin&#x60;** — for web popup flows, the &#x60;window.location.origin&#x60; of the page that opened the popup (used instead of &#x60;redirectURL&#x60;). Its origin must also match a registered entry in &#x60;Clients → Redirect URLs&#x60; (or a loopback address for local development). - **&#x60;demo&#x60;** — set &#x60;demo&#x3D;true&#x60; when running in demo mode so the consent screen offers a **Continue as Demo** option alongside real sign-in.  **What your app receives.** On your &#x60;redirectURL&#x60; as query parameters, or as a &#x60;postMessage&#x60; to the popup&#39;s opener: &#x60;{ code, state }&#x60; on success, or &#x60;{ error, state }&#x60; when sign-in cannot complete. &#x60;authorization-cancelled&#x60; is a callback-only code (sent when the person cancels on the consent screen; never returned directly as an HTTP JSON error from this endpoint), and &#x60;access-not-granted&#x60; is delivered if the person&#39;s account is still on the closed-alpha waitlist. Check &#x60;state&#x60; first, then redeem &#x60;code&#x60; with your &#x60;codeVerifier&#x60; at &#x60;POST /auth/web/token&#x60;. 
 
 ### Example
 ```kotlin
@@ -33,10 +33,12 @@ val clientID : kotlin.String = abc123xyz // kotlin.String | The client ID of the
 val state : kotlin.String = 9f2c41d07be34a85b1c6e0d3f7a29c84 // kotlin.String | Opaque value to prevent CSRF; echoed back in the callback response. 16 to 256 URL-safe characters (`A-Z a-z 0-9 - _`); 32 random bytes, hex-encoded, is 64. 
 val codeChallenge : kotlin.String = E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM // kotlin.String | `base64url(SHA-256(codeVerifier))`, 43 characters. Generate a fresh random `codeVerifier` per sign-in and keep it; you send it to `POST /auth/web/token` when you redeem the code. 
 val codeChallengeMethod : kotlin.String = S256 // kotlin.String | Always `S256`. `plain` is not accepted.
-val redirectURL : kotlin.String = https://yourapp.com/callback // kotlin.String | Optional custom redirect URL. If omitted, redirects to the hosted callback page at  https://auth.discovr.media/callback.html which handles token exchange via postMessage  for web popup flows or deep links for mobile apps. Must be URL encoded when provided. 
-val platform : kotlin.String = web // kotlin.String | Optional platform hint (web popup, mobile deep link, etc.). Not currently used. 
+val redirectURL : kotlin.String = https://yourapp.com/callback // kotlin.String | Callback URL for full-page web redirects or mobile deep links. Must match an entry in your client's **Redirect URLs** list in the Discovr dashboard (`https://`, a reverse-DNS custom scheme such as `com.example.app://auth/callback`, or a loopback address for local development). Must be URL-encoded. Omit when using `openerOrigin` for a web popup flow. 
+val platform : kotlin.String = web // kotlin.String | Optional platform hint (`web`, `mobile`, `tv`). Forwarded to the hosted sign-in page. 
+val openerOrigin : kotlin.String = https://yourapp.com // kotlin.String | Origin (`scheme://host[:port]`) of the page that opened the sign-in popup (`window.location.origin`). Used by popup flows instead of `redirectURL` so Discovr can deliver `{ code, state }` via `postMessage` exclusively to that origin. The origin must match a registered entry in your client's **Redirect URLs** list in the Discovr dashboard (or a loopback address for local development). 
+val demo : kotlin.Boolean = true // kotlin.Boolean | Set to `true` when your SDK is configured with `demoMode` so the consent page offers a **Continue as Demo** option in addition to real sign-in. 
 try {
-    discovr.authorizeClientWeb(clientID, state, codeChallenge, codeChallengeMethod, redirectURL, platform)
+    discovr.authorizeClientWeb(clientID, state, codeChallenge, codeChallengeMethod, redirectURL, platform, openerOrigin, demo)
 } catch (e: ClientException) {
     println("4xx response calling AuthenticationApi#authorizeClientWeb")
     e.printStackTrace()
@@ -51,10 +53,12 @@ try {
 | **state** | **kotlin.String**| Opaque value to prevent CSRF; echoed back in the callback response. 16 to 256 URL-safe characters (&#x60;A-Z a-z 0-9 - _&#x60;); 32 random bytes, hex-encoded, is 64.  | |
 | **codeChallenge** | **kotlin.String**| &#x60;base64url(SHA-256(codeVerifier))&#x60;, 43 characters. Generate a fresh random &#x60;codeVerifier&#x60; per sign-in and keep it; you send it to &#x60;POST /auth/web/token&#x60; when you redeem the code.  | |
 | **codeChallengeMethod** | **kotlin.String**| Always &#x60;S256&#x60;. &#x60;plain&#x60; is not accepted. | [enum: S256] |
-| **redirectURL** | **kotlin.String**| Optional custom redirect URL. If omitted, redirects to the hosted callback page at  https://auth.discovr.media/callback.html which handles token exchange via postMessage  for web popup flows or deep links for mobile apps. Must be URL encoded when provided.  | [optional] |
+| **redirectURL** | **kotlin.String**| Callback URL for full-page web redirects or mobile deep links. Must match an entry in your client&#39;s **Redirect URLs** list in the Discovr dashboard (&#x60;https://&#x60;, a reverse-DNS custom scheme such as &#x60;com.example.app://auth/callback&#x60;, or a loopback address for local development). Must be URL-encoded. Omit when using &#x60;openerOrigin&#x60; for a web popup flow.  | [optional] |
+| **platform** | **kotlin.String**| Optional platform hint (&#x60;web&#x60;, &#x60;mobile&#x60;, &#x60;tv&#x60;). Forwarded to the hosted sign-in page.  | [optional] [enum: web, mobile, tv] |
+| **openerOrigin** | **kotlin.String**| Origin (&#x60;scheme://host[:port]&#x60;) of the page that opened the sign-in popup (&#x60;window.location.origin&#x60;). Used by popup flows instead of &#x60;redirectURL&#x60; so Discovr can deliver &#x60;{ code, state }&#x60; via &#x60;postMessage&#x60; exclusively to that origin. The origin must match a registered entry in your client&#39;s **Redirect URLs** list in the Discovr dashboard (or a loopback address for local development).  | [optional] |
 | Name | Type | Description  | Notes |
 | ------------- | ------------- | ------------- | ------------- |
-| **platform** | **kotlin.String**| Optional platform hint (web popup, mobile deep link, etc.). Not currently used.  | [optional] [enum: web, mobile, tv] |
+| **demo** | **kotlin.Boolean**| Set to &#x60;true&#x60; when your SDK is configured with &#x60;demoMode&#x60; so the consent page offers a **Continue as Demo** option in addition to real sign-in.  | [optional] |
 
 ### Return type
 
@@ -67,7 +71,7 @@ No authorization required
 ### HTTP request headers
 
  - **Content-Type**: Not defined
- - **Accept**: application/json
+ - **Accept**: application/json, text/html
 
 <a id="exchangeWebAuthCode"></a>
 # **exchangeWebAuthCode**
@@ -122,7 +126,7 @@ No authorization required
 
 Mint a session token
 
-Scopes your browsing session to a specific profile. You&#39;ll call this: - after sign-in, to pick which profile is active - when the user switches to a different profile - when the previous session token has expired  Returns a short-lived session token (valid for 30 minutes) and its expiry time. Use this token in the &#x60;Authorization&#x60; header for all session-tier endpoints — pages, rows, and profile-scoped lists.  The response also carries a &#x60;snapshotId&#x60;, which identifies the recommendations the user is currently browsing. Send it back on your next call so renewing a credential doesn&#39;t reshuffle the screen underneath them. Omit it on a first sign-in or a profile switch, where there&#39;s nothing to carry. Page IDs are unaffected either way.  **Auth tier:** identity — send your refresh token in the &#x60;Authorization: Bearer&#x60; header. 
+Scopes your browsing session to a specific profile. You&#39;ll call this: - after sign-in, to pick which profile is active - when the user switches to a different profile - when the previous session token has expired  Returns a short-lived session token (valid for 30 minutes) and its expiry time. Use this token in the &#x60;Authorization&#x60; header for all session-tier endpoints — pages, rows, media details, search, and profile-scoped lists.  The response also carries a &#x60;snapshotId&#x60;, which identifies the recommendations the user is currently browsing. Send it back on your next call so renewing a credential doesn&#39;t reshuffle the screen underneath them. Omit it on a first sign-in or a profile switch, where there&#39;s nothing to carry. Page IDs are unaffected either way.  **Auth tier:** identity — send your refresh token in the &#x60;Authorization: Bearer&#x60; header. 
 
 ### Example
 ```kotlin
@@ -174,7 +178,7 @@ Configure BearerAuth:
 
 Poll for auth token
 
-The second step of the device code flow. Call this repeatedly after showing the user code or QR code.  While the user hasn&#39;t confirmed yet, you&#39;ll get &#x60;{ status: \&quot;pending\&quot;, interval }&#x60; — wait &#x60;interval&#x60; seconds and poll again. Once they approve, the response changes to &#x60;{ refreshToken, publicId, expiresAt }&#x60;. Store the &#x60;refreshToken&#x60; securely — it&#39;s your long-lived credential for all identity-tier calls.  **Polling interval:** the server sets it and repeats it in every pending answer; it grows the longer the code has been waiting, so always use the latest value. The SDKs do this for you. Stop polling when you receive a &#x60;refreshToken&#x60; or a &#x60;401&#x60; error.  A person can decline on their phone. Your next poll then returns &#x60;401&#x60; with &#x60;device-code-denied&#x60; straight away (and on every poll after, until the code expires), so you can say so on screen instead of waiting out the timeout. 
+The second step of the device code flow. Call this repeatedly after showing the user code or QR code.  While the user hasn&#39;t confirmed yet, you&#39;ll get &#x60;{ status: \&quot;pending\&quot;, interval }&#x60; — wait &#x60;interval&#x60; seconds and poll again. Once they approve, the response changes to &#x60;{ refreshToken, publicId, expiresAt }&#x60;. Store the &#x60;refreshToken&#x60; securely — it&#39;s your long-lived credential for all identity-tier calls.  **Polling interval:** the server sets it and repeats it in every pending answer; it grows the longer the code has been waiting, so always use the latest value. The SDKs do this for you. **Stop polling** as soon as you receive a &#x60;refreshToken&#x60; or any &#x60;400&#x60;, &#x60;401&#x60;, &#x60;403&#x60;, or &#x60;404&#x60; response — none of those will recover on the same device code.  A person can decline on their phone (&#x60;401 device-code-denied&#x60;), or their account may be rejected immediately on the phone because it is still on the closed-alpha waitlist (&#x60;403 access-not-granted&#x60;) or needs to accept updated Terms (&#x60;403 legal-acceptance-required&#x60;). In each case your next poll returns that terminal error straight away so you can inform the viewer and offer a fresh code instead of waiting out the timeout. 
 
 ### Example
 ```kotlin
@@ -223,7 +227,7 @@ No authorization required
 
 Request device code
 
-Starts the TV / device sign-in flow. Call this to get a user code and QR code to display on screen. The user opens Discovr on their phone, scans the QR code or types the user code, and confirms sign-in. Once they do, your next poll to &#x60;/auth/device-codes/{deviceCode}/poll&#x60; returns a refresh token.  **Response format:** - &#x60;format&#x3D;json&#x60; (default) — returns &#x60;{ deviceCode, userCode, authQRCode, verificationUrl, expiresIn, interval }&#x60;. The &#x60;authQRCode&#x60; is a base64 data URL — drop it straight into an &#x60;&lt;img&gt;&#x60; tag. Show &#x60;verificationUrl&#x60; next to the code so people who can&#39;t scan can type &#x60;userCode&#x60; there.  Keep &#x60;deviceCode&#x60; on the device. It is what you poll with, so it is never put in the QR code or shown to the person; the QR code and the screen carry only &#x60;userCode&#x60;. - &#x60;format&#x3D;image&#x60; — returns a raw PNG binary. Handy if you&#39;re embedding the image directly without a data URL wrapper.  **QR code size:** Use the &#x60;size&#x60; parameter to match your display. TV screens benefit from larger codes (600–800 px). Default is 300 px. 
+Starts the TV / device sign-in flow. Call this to get a user code and QR code to display on screen. The user opens Discovr on their phone, scans the QR code or types the user code, and confirms sign-in. Once they do, your next poll to &#x60;/auth/device-codes/{deviceCode}/poll&#x60; returns a refresh token.  **Response format:** - &#x60;format&#x3D;json&#x60; (default) — returns &#x60;{ deviceCode, userCode, authQRCode, verificationUrl, expiresIn, interval }&#x60;. The &#x60;authQRCode&#x60; is a base64 data URL — drop it straight into an &#x60;&lt;img&gt;&#x60; tag (or decode the base64 payload on native platforms). Show &#x60;verificationUrl&#x60; next to the code so people who can&#39;t scan can type &#x60;userCode&#x60; there.  Keep &#x60;deviceCode&#x60; on the device. It is what you poll with, so it is never put in the QR code or shown to the person; the QR code and the screen carry only &#x60;userCode&#x60;. - &#x60;format&#x3D;image&#x60; — returns only the raw PNG binary with no &#x60;deviceCode&#x60;, &#x60;userCode&#x60;, or &#x60;verificationUrl&#x60; metadata, so it cannot be used to poll for a token. Always use the default &#x60;format&#x3D;json&#x60; when implementing a sign-in flow and render &#x60;authQRCode&#x60;.  **QR code size:** Use the &#x60;size&#x60; parameter to match your display. TV screens benefit from larger codes (600–800 px). Default is 300 px. 
 
 ### Example
 ```kotlin
@@ -235,7 +239,7 @@ val discovr = AuthenticationApi()
 
 val deviceCodePayload : DeviceCodePayload = {"clientID":"abc123xyz"} // DeviceCodePayload | 
 val size : kotlin.Int = 600 // kotlin.Int | QR code size in pixels. Larger sizes are recommended for TV displays.
-val format : kotlin.String = json // kotlin.String | Response format. Use \"image\" for native clients to receive binary PNG directly.
+val format : kotlin.String = json // kotlin.String | Response format. Use the default `\"json\"` for sign-in flows; `\"image\"` returns only the raw PNG without `deviceCode` or `userCode`, so you cannot poll with it.
 try {
     val result : DeviceCodeResponse = discovr.requestDeviceCode(deviceCodePayload, size, format)
     println(result)
@@ -253,7 +257,7 @@ try {
 | **size** | **kotlin.Int**| QR code size in pixels. Larger sizes are recommended for TV displays. | [optional] [default to 300] |
 | Name | Type | Description  | Notes |
 | ------------- | ------------- | ------------- | ------------- |
-| **format** | **kotlin.String**| Response format. Use \&quot;image\&quot; for native clients to receive binary PNG directly. | [optional] [default to Format.json] [enum: json, image] |
+| **format** | **kotlin.String**| Response format. Use the default &#x60;\&quot;json\&quot;&#x60; for sign-in flows; &#x60;\&quot;image\&quot;&#x60; returns only the raw PNG without &#x60;deviceCode&#x60; or &#x60;userCode&#x60;, so you cannot poll with it. | [optional] [default to Format.json] [enum: json, image] |
 
 ### Return type
 

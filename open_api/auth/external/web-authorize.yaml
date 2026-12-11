@@ -16,11 +16,15 @@ get:
     - **`clientID`** — your registered app ID, so Discovr knows which app is requesting access.
     - **`state`** — your app's CSRF token. Discovr echoes it back unchanged so you can verify the response came from Discovr and not a third party.
     - **`codeChallenge`** / **`codeChallengeMethod`** — `base64url(SHA-256(verifier))` of a random `codeVerifier` you keep, and `S256`. Required on every request.
-    - **`redirectURL`** — where to send the user after sign-in; it must be registered for your client. For a popup, send `openerOrigin` instead (the SDK does).
+    - **`redirectURL`** — where to send the user after sign-in; it must be registered for your client in the Discovr dashboard (`Clients → Redirect URLs`).
+    - **`openerOrigin`** — for web popup flows, the `window.location.origin` of the page that opened the popup (used instead of `redirectURL`). Its origin must also match a registered entry in `Clients → Redirect URLs` (or a loopback address for local development).
+    - **`demo`** — set `demo=true` when running in demo mode so the consent screen offers a **Continue as Demo** option alongside real sign-in.
 
     **What your app receives.** On your `redirectURL` as query parameters, or as a `postMessage` to the popup's opener:
-    `{ code, state }` on success, or `{ error, state }` when the person cancels (`authorization-cancelled`) or sign-in cannot
-    complete. `error` is one of the codes in `ApiError`. Check `state` first, then redeem `code` with your `codeVerifier`.
+    `{ code, state }` on success, or `{ error, state }` when sign-in cannot complete. `authorization-cancelled` is a
+    callback-only code (sent when the person cancels on the consent screen; never returned directly as an HTTP JSON
+    error from this endpoint), and `access-not-granted` is delivered if the person's account is still on the closed-alpha
+    waitlist. Check `state` first, then redeem `code` with your `codeVerifier` at `POST /auth/web/token`.
   operationId: authorizeClientWeb
   parameters:
     - name: clientID
@@ -34,9 +38,10 @@ get:
       in: query
       required: false
       description: |
-        Optional custom redirect URL. If omitted, redirects to the hosted callback page at 
-        https://auth.discovr.media/callback.html which handles token exchange via postMessage 
-        for web popup flows or deep links for mobile apps. Must be URL encoded when provided.
+        Callback URL for full-page web redirects or mobile deep links. Must match an entry in your client's
+        **Redirect URLs** list in the Discovr dashboard (`https://`, a reverse-DNS custom scheme such as
+        `com.example.app://auth/callback`, or a loopback address for local development). Must be URL-encoded.
+        Omit when using `openerOrigin` for a web popup flow.
       schema:
         type: string
         format: uri
@@ -76,11 +81,32 @@ get:
       required: false
       x-ts-coerce: any
       description: |
-        Optional platform hint (web popup, mobile deep link, etc.). Not currently used.
+        Optional platform hint (`web`, `mobile`, `tv`). Forwarded to the hosted sign-in page.
       schema:
         type: string
         enum: [web, mobile, tv]
       example: "web"
+    - name: openerOrigin
+      in: query
+      required: false
+      description: |
+        Origin (`scheme://host[:port]`) of the page that opened the sign-in popup (`window.location.origin`).
+        Used by popup flows instead of `redirectURL` so Discovr can deliver `{ code, state }` via `postMessage`
+        exclusively to that origin. The origin must match a registered entry in your client's **Redirect URLs**
+        list in the Discovr dashboard (or a loopback address for local development).
+      schema:
+        type: string
+        format: uri
+      example: "https://yourapp.com"
+    - name: demo
+      in: query
+      required: false
+      description: |
+        Set to `true` when your SDK is configured with `demoMode` so the consent page offers a
+        **Continue as Demo** option in addition to real sign-in.
+      schema:
+        type: boolean
+      example: true
   responses:
     "200":
       description: |
@@ -95,7 +121,12 @@ get:
             type: string
             format: uri
     "400":
-      description: Bad request — missing, invalid, or unregistered query parameters
+      description: |
+        Bad request — missing, invalid, or unregistered query parameters.
+        When a browser navigates here directly (an `Accept` header containing `text/html`), configuration errors
+        (`redirect-uri-not-registered`, `redirect-uri-invalid`, `opener-origin-not-allowed`, `code-challenge-required`,
+        `code-challenge-invalid`) are rendered as a human-readable HTML `400` page displaying the error code instead
+        of raw JSON. Non-browser callers receive `application/json`.
       content:
         application/json:
           schema:
@@ -109,6 +140,18 @@ get:
               summary: clientID is not registered
               value:
                 error: "client-not-found"
+            redirectUriNotRegistered:
+              summary: redirectURL is not registered for this client
+              value:
+                error: "redirect-uri-not-registered"
+            redirectUriInvalid:
+              summary: redirectURL is malformed or uses a disallowed scheme
+              value:
+                error: "redirect-uri-invalid"
+            openerOriginNotAllowed:
+              summary: openerOrigin does not match a registered origin for this client
+              value:
+                error: "opener-origin-not-allowed"
             codeChallengeRequired:
               summary: No PKCE challenge was sent
               value:
@@ -117,8 +160,10 @@ get:
               summary: The challenge is not a base64url SHA-256, or the method is not S256
               value:
                 error: "code-challenge-invalid"
-    "401":
-      $ref: "../../shared/responses.yaml#/Unauthorized"
+        text/html:
+          schema:
+            type: string
+            description: Human-readable HTML error page rendered for browser navigations on configuration errors.
     "500":
       $ref: "../../shared/responses.yaml#/InternalServerError"
     "429":

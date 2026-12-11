@@ -73,6 +73,39 @@ function snippetPreamble(op: ParsedOperation): string | null {
 	return "// After sign-in and profile selection …";
 }
 
+/**
+ * Response schema names that contain secrets (refresh/session tokens or polling
+ * device codes). Generated doc snippets must never log these raw responses.
+ */
+const TOKEN_RESPONSE_TYPES = new Set([
+	"RefreshTokenResponse",
+	"SessionTokenResponse",
+	"DemoSessionResponse",
+	"DeviceCodeResponse",
+	"DeviceCodePollResponse",
+]);
+
+function safeResponseLog(lang: "ts" | "kt" | "swift", retName: string): string {
+	if (!TOKEN_RESPONSE_TYPES.has(retName)) {
+		if (lang === "ts") return "console.log(response);";
+		if (lang === "kt") return "    println(response)";
+		return "print(response)";
+	}
+	if (retName === "DeviceCodeResponse") {
+		if (lang === "ts") return 'console.log("Enter code:", response.userCode);';
+		if (lang === "kt") return '    println("Enter code: ${response.userCode}")';
+		return 'print("Enter code: \\(response.userCode)")';
+	}
+	if (retName === "DeviceCodePollResponse") {
+		if (lang === "ts") return "// Store credentials securely — never log tokens.";
+		if (lang === "kt") return "    // Store credentials securely — never log tokens.";
+		return "// Store credentials securely — never log tokens.";
+	}
+	if (lang === "ts") return 'console.log("Credential issued; expires at:", response.expiresAt);';
+	if (lang === "kt") return '    println("Credential issued; expires at: ${response.expiresAt}")';
+	return 'print("Credential issued; expires at: \\(response.expiresAt)")';
+}
+
 function wrapSnippetTs(spec: OpenAPISpec, schemas: JsonSchemaMap, op: ParsedOperation): string {
 	const models = collectSnippetModelTypes(op);
 	const tail = docTsInvocation(schemas, op);
@@ -91,7 +124,7 @@ function wrapSnippetTs(spec: OpenAPISpec, schemas: JsonSchemaMap, op: ParsedOper
 		stmts.push(`await ${invocation};`);
 	} else {
 		stmts.push(`const response: ${retName} = await ${invocation};`);
-		stmts.push("console.log(response);");
+		stmts.push(safeResponseLog("ts", retName));
 	}
 
 	return stmts.join("\n");
@@ -113,7 +146,7 @@ function wrapSnippetKt(spec: OpenAPISpec, schemas: JsonSchemaMap, op: ParsedOper
 		lines.push(`    client.${inner}`);
 	} else {
 		lines.push(`    val response: ${retKt} = client.${inner}`);
-		lines.push(`    println(response)`);
+		lines.push(safeResponseLog("kt", retKt));
 	}
 	lines.push("}");
 	return lines.join("\n");
@@ -125,7 +158,11 @@ function wrapSnippetSwift(spec: OpenAPISpec, schemas: JsonSchemaMap, op: ParsedO
 		op.returnTypeName !== "void" && op.returnTypeName !== "object"
 			? op.returnType.swiftType
 			: undefined;
-	const stmts = [`import Discovr`, "", `let client = DiscovrClient(clientId: "your-client-id")`];
+	const stmts = [
+		`import Discovr`,
+		"",
+		`let client = await DiscovrClient(clientId: "your-client-id")`,
+	];
 	const models = collectSnippetModelTypes(op);
 	if (models.length) {
 		stmts.push("// Response / argument types:", `// ${models.join(", ")}`);
@@ -134,7 +171,7 @@ function wrapSnippetSwift(spec: OpenAPISpec, schemas: JsonSchemaMap, op: ParsedO
 		stmts.push(`try await client.${inner}`);
 	} else {
 		stmts.push(`let response: ${retSwift} = try await client.${inner}`);
-		stmts.push(`print(response)`);
+		stmts.push(safeResponseLog("swift", op.returnTypeName));
 	}
 	return stmts.join("\n");
 }

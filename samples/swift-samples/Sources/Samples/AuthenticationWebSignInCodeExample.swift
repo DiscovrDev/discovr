@@ -14,11 +14,15 @@ func signInWithWeb(client: DiscovrClient, presentationAnchor: ASPresentationAnch
             presentationAnchor: presentationAnchor
         )
 
-        // List profiles
-        let profiles = try await client.getProfiles()
+        // List profiles (new accounts can start with zero profiles)
+        let profiles = try await client.getProfiles().profiles
+        guard let active = profiles.first else {
+            // Show your create-profile UI first
+            return
+        }
 
         // Select first profile
-        try await client.selectProfile(profileId: profiles.profiles[0].id)
+        try await client.selectProfile(profileId: active.id)
 
         print("Signed in, profile active")
     } catch {

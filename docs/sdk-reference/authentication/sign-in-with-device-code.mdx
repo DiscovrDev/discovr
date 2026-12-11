@@ -31,7 +31,7 @@ func signInWithDeviceCode(qrSize: Int? = nil) async throws -> DeviceCodeResult
 
 ## Returns
 
-`DeviceCodeResult` — An object containing userCode (short code for display), qrCode (base64 data URL), verificationUrl (where to send someone who can't scan: they type the code there), deviceCode (internal; keep it on the device), expiresIn (milliseconds), completion (settles when the flow ends: normal on sign-in, DeviceCodeDeniedError, DeviceCodeExpiredError or AuthCancelledError otherwise), and unsubscribe / cancel (stops polling).
+`DeviceCodeResult` — An object containing userCode (short code for display), qrCode (base64 data URL), verificationUrl (where to send someone who can't scan: they type the code there), deviceCode (internal; keep it on the device), expiresIn (milliseconds), completion (settles when the flow ends: resolves on sign-in, or rejects with DeviceCodeDeniedError, DeviceCodeExpiredError, AccessNotGrantedError, LegalAcceptanceRequiredError, or AuthCancelledError), and unsubscribe / cancel (stops polling).
 
 ## Example
 

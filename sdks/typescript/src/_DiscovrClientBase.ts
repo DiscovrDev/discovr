@@ -293,8 +293,8 @@ export abstract class _DiscovrClientBase {
     return this._auth.publicApi().pollDeviceCode(deviceCode, { deviceId: options?.deviceId });
   }
 
-  authorizeClientWeb(clientID: string, state: string, codeChallenge: string, codeChallengeMethod: string, options?: { redirectURL?: string; platform?: string }): Promise<void> {
-    return this._auth.publicApi().authorizeClientWeb(clientID, state, codeChallenge, codeChallengeMethod as any, options?.redirectURL, options?.platform as any);
+  authorizeClientWeb(clientID: string, state: string, codeChallenge: string, codeChallengeMethod: string, options?: { redirectURL?: string; platform?: string; openerOrigin?: string; demo?: boolean }): Promise<void> {
+    return this._auth.publicApi().authorizeClientWeb(clientID, state, codeChallenge, codeChallengeMethod as any, options?.redirectURL, options?.platform as any, options?.openerOrigin, options?.demo);
   }
 
   exchangeWebAuthCode(clientID: string, code: string, codeVerifier: string, options?: { deviceId?: string }): Promise<RefreshTokenResponse> {

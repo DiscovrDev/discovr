@@ -59,7 +59,7 @@ What changes is the content: recommendations refresh roughly every 30 minutes, a
   "site": "string",
   "type": "string",
   "url": "string" /* uri */,
-  "official": false,
+  "official": true,
   "size": 1080,
   "iso_639_1": "string",
   "iso_3166_1": "string",
@@ -107,7 +107,7 @@ suspend fun example(client: DiscovrClient) {
 ```swift Swift
 import Discovr
 
-let client = DiscovrClient(clientId: "your-client-id")
+let client = await DiscovrClient(clientId: "your-client-id")
 // Response / argument types:
 // Page
 let response: Page = try await client.getPage(pageId: "example")

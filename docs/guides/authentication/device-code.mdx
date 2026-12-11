@@ -159,6 +159,8 @@ sequenceDiagram
 
 ## Handling sign-in errors
 
+When starting the flow (`signInWithDeviceCode()`), handle invalid configuration, rate limits, and temporary code-space contention (`503 device-code-busy` — wait a few seconds and retry):
+
 {/* sample: device-code-errors */}
 
 <CodeGroup>
@@ -213,9 +215,7 @@ do {
 
 ## When the flow ends without a sign-in
 
-The person can decline on their phone, and a code lasts 10 minutes (`expiresIn`, in
-**milliseconds**). Either way the SDK stops polling and tells you through the result's
-`completion`, so you can say so on screen instead of leaving a dead code showing.
+The person can decline on their phone, a code lasts 10 minutes (`expiresIn`, in **milliseconds**), or the phone's signed-in account may be rejected right away because it's on the closed-alpha waitlist (`AccessNotGrantedError`) or needs to accept updated Terms (`LegalAcceptanceRequiredError`). In every one of those cases the SDK stops polling immediately and settles the result's `completion` with a typed error so your TV doesn't leave a dead code on screen.
 
 {/* sample: device-code-ending */}
 
@@ -223,10 +223,12 @@ The person can decline on their phone, and a code lasts 10 minutes (`expiresIn`,
 
 ```typescript TypeScript
 import {
+	AccessNotGrantedError,
 	AuthCancelledError,
 	DeviceCodeDeniedError,
 	DeviceCodeExpiredError,
 	DiscovrClient,
+	LegalAcceptanceRequiredError,
 } from "discovr";
 
 const { completion } = await client.signInWithDeviceCode();
@@ -240,6 +242,11 @@ try {
 		console.log("They declined on their phone. Say so, and offer a new code.");
 	} else if (err instanceof DeviceCodeExpiredError) {
 		console.log("The code ran out. Show a fresh one.");
+	} else if (err instanceof AccessNotGrantedError) {
+		// Account scanned on the phone isn't admitted to the alpha yet — offer "Try another account / Get a new code".
+		console.log("This account is on the waitlist. Offer a new code to try another account.");
+	} else if (err instanceof LegalAcceptanceRequiredError) {
+		console.log("Ask them to accept the latest Terms on discovr.media, then get a new code.");
 	} else if (err instanceof AuthCancelledError) {
 		console.log("You stopped the flow with unsubscribe(). Nothing to show.");
 	} else {
@@ -259,6 +266,11 @@ try {
     println("They declined on their phone. Say so, and offer a new code.")
 } catch (e: DeviceCodeExpiredError) {
     println("The code ran out. Show a fresh one.")
+} catch (e: AccessNotGrantedError) {
+    // Account scanned on the phone isn't admitted to the alpha yet — offer "Try another account / Get a new code".
+    println("This account is on the waitlist. Offer a new code to try another account.")
+} catch (e: LegalAcceptanceRequiredError) {
+    println("Ask them to accept the latest Terms on discovr.media, then get a new code.")
 } catch (e: AuthCancelledError) {
     println("You stopped the flow with cancel(). Nothing to show.")
 }
@@ -275,12 +287,24 @@ do {
     print("They declined on their phone. Say so, and offer a new code.")
 } catch AuthError.deviceCodeExpired {
     print("The code ran out. Show a fresh one.")
+} catch AuthError.accessNotGranted {
+    // Account scanned on the phone isn't admitted to the alpha yet — offer "Try another account / Get a new code".
+    print("This account is on the waitlist. Offer a new code to try another account.")
+} catch AuthError.legalAcceptanceRequired {
+    print("Ask them to accept the latest Terms on discovr.media, then get a new code.")
 } catch AuthError.cancelled {
     print("You stopped the flow with cancel(). Nothing to show.")
 }
 ```
 
 </CodeGroup>
+
+### Recommended TV retry UX
+
+- **Waitlist (`AccessNotGrantedError`):** Tell the viewer that the account they used on their phone isn't admitted to the alpha yet, and offer a **"Try another account / Get a new code"** button that calls `signInWithDeviceCode()` for a fresh code. Don't offer a "Check again" button that calls `getProfiles()` — no refresh token was issued for the rejected code.
+- **Updated Terms (`LegalAcceptanceRequiredError`):** Ask the viewer to open [discovr.media](https://discovr.media) on their phone to accept the latest Terms and Privacy Policy, then provide a **"Get a new code"** button to start a fresh pairing.
+- **Expired (`DeviceCodeExpiredError`):** Either request a fresh code automatically (cap unattended refreshes — e.g. after 3 consecutive expirations, pause and show a **"Get a new code"** button so an idle TV doesn't poll indefinitely) or show a manual refresh button.
+- **Busy (`503 device-code-busy`):** Very rarely, all short 4-digit codes can be momentarily busy when calling `signInWithDeviceCode()`. Show a brief message and let the user retry after a few seconds.
 
 <Note>
 	The code on screen is the only thing the phone ever sees. The SDK keeps the secret it polls with
@@ -303,23 +327,24 @@ If building a custom client without the SDK:
 
    Response: `{ "deviceCode": "...", "userCode": "1234", "authQRCode": "...", "verificationUrl": "https://discovr.media/tv-auth", "expiresIn": 600000, "interval": 5 }`
 
-   `deviceCode` is the value to poll with below, and it stays on your device: never show it or put it in the QR code. `userCode` is the short code to display to the user, with `verificationUrl` beside it for anyone who can't scan. Add `?size=700` for a bigger QR code.
+   `deviceCode` is the value to poll with below, and it stays on your device: never show it or put it in the QR code. `userCode` is the short code to display to the user, with `verificationUrl` beside it for anyone who can't scan. Add `?size=700` for a bigger QR code. If you receive `503 device-code-busy`, wait briefly and retry.
 
 2. **Poll for token** (wait `interval` seconds between polls)
 
    ```
    POST /auth/device-codes/{deviceCode}/poll
+   { "deviceId": "7f3a91c2d4e85b60a1c97e24f8d03b5a" }
    ```
 
-   Note the path param is the internal `deviceCode` from step 1, not the human-readable `userCode` shown on screen.
+   Note the path param is the internal `deviceCode` from step 1, not the human-readable `userCode` shown on screen. Sending an optional 32-character lowercase hex `deviceId` (generated once per install and kept across sign-outs) replaces that device's previous credential on re-sign-in.
 
    While pending: `{ "status": "pending", "interval": 5 }`
    Once authorized: `{ "refreshToken": "...", "publicId": "...", "expiresAt": ... }`
 
    The `interval` is how many seconds to wait before the next poll. It grows the longer the code has been waiting, so use the latest value each time. If you get a `429`, wait the `retryAfterSeconds` it carries.
 
-3. **Stop polling** when you get a refresh token, or an error. `401` with `device-code-denied` means the person declined on their phone; `device-code-expired` means the 10 minutes ran out; `device-code-already-consumed` means the code was already used.
-   Then proceed to mint session token and call API.
+3. **Stop polling** when you get a refresh token, or any `400`, `401`, `403`, or `404` response. `400` means the request was malformed (`invalid-input`) or the registered client for the code no longer exists (`client-not-found`). `401` with `device-code-denied` means the person declined on their phone; `device-code-expired` means the 10 minutes ran out; `device-code-already-consumed` means the code was already used. `403` with `access-not-granted` means the account on the phone is on the closed-alpha waitlist, and `403` with `legal-acceptance-required` means they need to accept updated Terms at `discovr.media` first. `404` (`device-code-not-found`) means the code doesn't exist. None of those recover on the same code — offer a fresh one.
+   Once you have a refresh token, proceed to mint a session token and call the API.
 
 </Expandable>
 

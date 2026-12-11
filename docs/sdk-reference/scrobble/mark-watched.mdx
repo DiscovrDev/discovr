@@ -34,8 +34,8 @@ Any Continue Watching entry (`in_progress` or `up_next`) within the marked scope
   "mediaId": "string",
   "mediaType": "movie" /* enum: "movie", "tv" */,
   "rating": "liked" /* Rating: "liked", "disliked", "super_liked" */,
-  "watchlist": false,
-  "watched": false,
+  "watchlist": true,
+  "watched": true,
   "completed": false,
   "completedSeasons": ["integer"],
   "episodes": {
@@ -99,7 +99,7 @@ suspend fun example(client: DiscovrClient) {
 ```swift Swift
 import Discovr
 
-let client = DiscovrClient(clientId: "your-client-id")
+let client = await DiscovrClient(clientId: "your-client-id")
 // Response / argument types:
 // TitleState
 let response: TitleState = try await client.markWatched(mediaId: "TV_1396", season: 1, episode: 5)

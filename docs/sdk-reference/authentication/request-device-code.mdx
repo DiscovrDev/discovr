@@ -9,11 +9,11 @@ Once they do, your next poll to `/auth/device-codes/&#123;deviceCode&#125;/poll`
 
 **Response format:**
 
-- `format=json` (default) — returns `&#123; deviceCode, userCode, authQRCode, verificationUrl, expiresIn, interval &#125;`. The `authQRCode` is a base64 data URL — drop it straight into an `&lt;img&gt;` tag. Show `verificationUrl` next to the code so people who can't scan can type `userCode` there.
+- `format=json` (default) — returns `&#123; deviceCode, userCode, authQRCode, verificationUrl, expiresIn, interval &#125;`. The `authQRCode` is a base64 data URL — drop it straight into an `&lt;img&gt;` tag (or decode the base64 payload on native platforms). Show `verificationUrl` next to the code so people who can't scan can type `userCode` there.
 
 Keep `deviceCode` on the device. It is what you poll with, so it is never put in the QR code or shown to the person; the QR code and the screen carry only `userCode`.
 
-- `format=image` — returns a raw PNG binary. Handy if you're embedding the image directly without a data URL wrapper.
+- `format=image` — returns only the raw PNG binary with no `deviceCode`, `userCode`, or `verificationUrl` metadata, so it cannot be used to poll for a token. Always use the default `format=json` when implementing a sign-in flow and render `authQRCode`.
 
 **QR code size:**
 Use the `size` parameter to match your display. TV screens benefit from larger codes (600–800 px). Default is 300 px.
@@ -23,7 +23,7 @@ Use the `size` parameter to match your display. TV screens benefit from larger c
 | Name     | Type                | Required | Description                                                                                                                                                       |
 | -------- | ------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | size     | `integer`           | No       | QR code size in pixels. Larger sizes are recommended for TV displays.                                                                                             |
-| format   | `"json" \| "image"` | No       | Response format. Use "image" for native clients to receive binary PNG directly.                                                                                   |
+| format   | `"json" \| "image"` | No       | Response format. Use the default `"json"` for sign-in flows; `"image"` returns only the raw PNG without `deviceCode` or `userCode`, so you cannot poll with it.   |
 | clientID | `string`            | Yes      | Your registered app ID.                                                                                                                                           |
 | demo     | `boolean`           | No       | Set when the requesting SDK is configured with demo mode, so the sign-in screen offers "Continue as Demo" as an alternative to a real sign-in. Defaults to false. |
 
@@ -61,7 +61,7 @@ const response: DeviceCodeResponse = await discovr.requestDeviceCode("abc123xyz"
 	size: 600,
 	format: "json",
 });
-console.log(response);
+console.log("Enter code:", response.userCode);
 ```
 
 ```kotlin Kotlin
@@ -72,18 +72,18 @@ import api.discovr.models.DeviceCodeResponse
 // Construct DiscovrClient with your AuthStorage implementation (see SDK README).
 suspend fun example(client: DiscovrClient) {
     val response: DeviceCodeResponse = client.requestDeviceCode(clientID = "abc123xyz", demo = false, size = 600, format = DiscovrApi.FormatRequestDeviceCode.json)
-    println(response)
+    println("Enter code: ${response.userCode}")
 }
 ```
 
 ```swift Swift
 import Discovr
 
-let client = DiscovrClient(clientId: "your-client-id")
+let client = await DiscovrClient(clientId: "your-client-id")
 // Response / argument types:
 // DeviceCodePayload, DeviceCodeResponse
 let response: DeviceCodeResponse = try await client.requestDeviceCode(clientID: "abc123xyz", demo: false, size: 600, format: DiscovrAPI.Format_requestDeviceCode.json)
-print(response)
+print("Enter code: \(response.userCode)")
 ```
 
 </CodeGroup>

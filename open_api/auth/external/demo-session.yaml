@@ -35,14 +35,21 @@ post:
           schema:
             $ref: "./schemas.yaml#/DemoSessionResponse"
     "400":
-      $ref: "../../shared/responses.yaml#/BadRequest"
-    "403":
-      description: |
-        `clientId` doesn't match a registered client.
+      description: Missing, invalid, or unregistered `clientId`.
       content:
         application/json:
           schema:
             $ref: "../../shared/schemas.yaml#/ApiError"
+          examples:
+            missingClientId:
+              summary: clientId is missing or empty
+              value:
+                error: "invalid-input"
+                message: "Missing or invalid required field: clientId"
+            clientNotFound:
+              summary: clientId does not match a registered client
+              value:
+                error: "client-not-found"
     "405":
       description: Method not allowed.
     "429":
@@ -54,3 +61,8 @@ post:
         application/json:
           schema:
             $ref: "../../shared/schemas.yaml#/ApiError"
+          examples:
+            demoUnavailable:
+              summary: Demo sandbox provisioning is temporarily unavailable
+              value:
+                error: "demo-unavailable"

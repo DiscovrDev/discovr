@@ -3,7 +3,7 @@ title: "signInWithPopup()"
 description: "Sign in with a popup window (web only)"
 ---
 
-Opens a sign-in popup in the browser. The user signs in there and your app is signed in when the popup closes, without your page navigating away. It is the authorization code flow with PKCE, so no credential passes through the popup: the SDK redeems a one-time code itself. Rejects with AuthCancelledError if the user closes the window or presses Cancel. Browser-only — on Android use signInWithWebAuth(), and on iOS use signInWithWebAuth(), which presents the same flow natively.
+Opens a sign-in popup in the browser. The user signs in there and your app is signed in when the popup closes, without your page navigating away. Register your app's origin (or a callback URL on that origin) under Clients → Redirect URLs in the Discovr dashboard — loopback origins work automatically for local development. It is the authorization code flow with PKCE, so no credential passes through the popup: the SDK redeems a one-time code itself. Rejects with AuthCancelledError if the user closes the window or presses Cancel, AccessNotGrantedError if the account is still on the closed-alpha waitlist, or LegalAcceptanceRequiredError if updated Terms must be accepted on discovr.media. Browser-only — on Android and iOS use signInWithWebAuth(), which presents the same flow natively.
 
 ## Signature
 
@@ -19,7 +19,7 @@ signInWithPopup(): Promise<SignInResult>
 
 ## Returns
 
-`SignInResult` — An object containing refreshToken, publicId, and expiresAt (90-day expiry timestamp).
+`SignInResult` — An object containing refreshToken, publicId, and expiresAt (90-day expiry timestamp). The SDK stores the credential for you — never log refreshToken.
 
 ## Example
 
@@ -28,7 +28,7 @@ signInWithPopup(): Promise<SignInResult>
 ```typescript TypeScript
 const client = new DiscovrClient("your-client-id");
 const result = await client.signInWithPopup();
-console.log("Signed in, refresh token:", result.refreshToken);
+console.log("Signed in; expires at:", new Date(result.expiresAt * 1000).toISOString());
 ```
 
 </CodeGroup>

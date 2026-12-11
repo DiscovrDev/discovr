@@ -56,7 +56,7 @@ suspend fun example(client: DiscovrClient) {
 ```swift Swift
 import Discovr
 
-let client = DiscovrClient(clientId: "your-client-id")
+let client = await DiscovrClient(clientId: "your-client-id")
 // Response / argument types:
 // DeleteProfileResponse
 let response: DeleteProfileResponse = try await client.deleteProfile(profileId: "profile_abc123xyz")

@@ -11,11 +11,14 @@ Typical entry points: [`signInWithPopup()`](/sdk-reference/authentication/sign-i
 flowchart TD
     E[Error caught] --> C1{Error type}
     C1 -->|ClientNotFoundError| A1["Check your Client ID\nin DiscovrClient()"]
-    C1 -->|AccessNotGrantedError| A6["Show waitlist screen\n(don't retry)"]
-    C1 -->|TokenInvalidError| A2["Prompt: sign in again"]
+    C1 -->|AccessNotGrantedError| A6["Show waitlist screen\nOffer 'Try another account'"]
+    C1 -->|LegalAcceptanceRequiredError| A8["Direct user to discovr.media\nto accept Terms, then retry"]
+    C1 -->|TokenInvalidError / NotSignedInError| A2["Prompt: sign in again"]
+    C1 -->|ProfileNotFoundError / NoProfileSelectedError| A9["Return to profile picker"]
     C1 -->|CursorExpiredError| A3["Reload the page: getPage +\ngetRows, same page id"]
     C1 -->|RateLimitedError| A7["Back off by retryInSeconds"]
-    C1 -->|Network error| A4["Show retry button\nCheck connectivity"]
+    C1 -->|RequestLoopError| A10["Fix caller loop\n(don't auto-retry)"]
+    C1 -->|Network / AuthTimeoutError| A4["Show retry button\nCheck connectivity"]
     C1 -->|Other DiscovrError| A5["Log err.code + message\nShow generic 'try again'"]
 ```
 
@@ -26,45 +29,81 @@ flowchart TD
 <CodeGroup>
 
 ```typescript TypeScript
-import { DiscovrError, ClientNotFoundError, TokenInvalidError } from "discovr";
+import {
+	AccessNotGrantedError,
+	AuthCancelledError,
+	ClientNotFoundError,
+	DeviceCodeDeniedError,
+	DeviceCodeExpiredError,
+	DiscovrError,
+	LegalAcceptanceRequiredError,
+	RateLimitedError,
+} from "discovr";
 
 try {
-	await client.signInWithDeviceCode();
-	// If successful, continue to selectProfile()
+	const result = await client.signInWithDeviceCode();
+	// Render result.qrCode, result.userCode, and result.verificationUrl, then wait for completion:
+	await result.completion;
+	// Signed in — continue to getProfiles() and selectProfile()
 } catch (err) {
 	if (err instanceof ClientNotFoundError) {
 		// clientID is not registered — check your configuration
 		console.log("Invalid client ID. Check your app configuration.");
-	} else if (err instanceof TokenInvalidError) {
-		// The auth token was rejected
-		console.log("Authentication failed. Sign in again.");
+	} else if (err instanceof AccessNotGrantedError) {
+		// Account is on the closed-alpha waitlist — don't retry the same code
+		console.log("This account isn't active yet. Try another account.");
+	} else if (err instanceof LegalAcceptanceRequiredError) {
+		console.log("Please accept the latest Terms on discovr.media, then try again.");
+	} else if (err instanceof DeviceCodeDeniedError) {
+		console.log("Sign-in was declined on the other device.");
+	} else if (err instanceof DeviceCodeExpiredError) {
+		console.log("The code expired — request a new one.");
+	} else if (err instanceof RateLimitedError) {
+		console.log(`Too many attempts. Try again in ${err.retryInSeconds}s.`);
+	} else if (err instanceof AuthCancelledError) {
+		// Stopped by the user or unsubscribe() — stay quiet
 	} else if (err instanceof DiscovrError) {
-		// Any other typed SDK error
 		console.log("Sign-in failed:", err.code, err.message);
 	} else {
-		console.log("Unexpected error:", (err as Error).message);
+		console.log("Network error:", (err as Error).message);
 	}
 }
 ```
 
 ```kotlin Kotlin
 import api.discovr.DiscovrClient
+import api.discovr.auth.AccessNotGrantedError
+import api.discovr.auth.AuthCancelledError
 import api.discovr.auth.ClientNotFoundError
+import api.discovr.auth.DeviceCodeDeniedError
+import api.discovr.auth.DeviceCodeExpiredError
 import api.discovr.auth.DiscovrError
-import api.discovr.auth.TokenInvalidError
+import api.discovr.auth.LegalAcceptanceRequiredError
+import api.discovr.auth.RateLimitedError
 
 suspend fun handleSignInErrors(client: DiscovrClient) {
     try {
-        client.signInWithDeviceCode()
-        // If successful, continue to selectProfile()
+        val result = client.signInWithDeviceCode()
+        // Render result.qrCode, result.userCode, and result.verificationUrl, then wait for completion:
+        result.completion.await()
+        // Signed in — continue to getProfiles() and selectProfile()
     } catch (e: ClientNotFoundError) {
         // clientID is not registered — check your configuration
         println("Invalid client ID. Check your app configuration.")
-    } catch (e: TokenInvalidError) {
-        // The auth token was rejected
-        println("Authentication failed. Sign in again.")
+    } catch (e: AccessNotGrantedError) {
+        // Account is on the closed-alpha waitlist — don't retry the same code
+        println("This account isn't active yet. Try another account.")
+    } catch (e: LegalAcceptanceRequiredError) {
+        println("Please accept the latest Terms on discovr.media, then try again.")
+    } catch (e: DeviceCodeDeniedError) {
+        println("Sign-in was declined on the other device.")
+    } catch (e: DeviceCodeExpiredError) {
+        println("The code expired — request a new one.")
+    } catch (e: RateLimitedError) {
+        println("Too many attempts. Try again in ${e.retryInSeconds}s.")
+    } catch (_: AuthCancelledError) {
+        // Stopped by the user or cancel() — stay quiet
     } catch (e: DiscovrError) {
-        // Any other typed SDK error
         println("Sign-in failed: ${e.message}")
     }
 }
@@ -75,14 +114,28 @@ import Discovr
 
 func handleSignInErrors(client: DiscovrClient) async {
     do {
-        _ = try await client.signInWithDeviceCode()
-        // If successful, continue to selectProfile()
+        let result = try await client.signInWithDeviceCode()
+        // Render result.qrCode, result.userCode, and result.verificationUrl, then wait for completion:
+        try await result.completion()
+        // Signed in — continue to getProfiles() and selectProfile()
     } catch AuthError.clientNotFound {
         print("Invalid client ID. Check your app configuration.")
-    } catch AuthError.tokenInvalid {
-        print("Authentication failed. Sign in again.")
+    } catch AuthError.accessNotGranted {
+        print("This account isn't active yet. Try another account.")
+    } catch AuthError.legalAcceptanceRequired {
+        print("Please accept the latest Terms on discovr.media, then try again.")
+    } catch AuthError.deviceCodeDenied {
+        print("Sign-in was declined on the other device.")
+    } catch AuthError.deviceCodeExpired {
+        print("The code expired — request a new one.")
+    } catch AuthError.rateLimited(let retryInSeconds) {
+        print("Too many attempts. Try again in \(retryInSeconds)s.")
+    } catch AuthError.cancelled {
+        // Stopped by the user or cancel() — stay quiet
+    } catch let error as AuthError {
+        print("Sign-in failed: \(error)")
     } catch {
-        print("Sign-in error: \(error)")
+        print("Network error: \(error)")
     }
 }
 ```
@@ -91,10 +144,11 @@ func handleSignInErrors(client: DiscovrClient) async {
 
 **What to do:**
 
-- **User cancelled:** Don't show error. User made a choice.
-- **Network error:** Show retry button. Prompt: "Check your connection and try again."
-- **Invalid credentials:** Show error. Prompt: "Email or password incorrect. Try again."
-- **Other errors:** Show generic message. Prompt: "Sign-in failed. Try again."
+- **User cancelled (`AuthCancelledError`):** Stay quiet — the user chose to cancel.
+- **Waitlisted (`AccessNotGrantedError`):** Occurs during sign-in (web PKCE callback/exchange and device-code polling), not on ordinary browse calls once signed in. Explain that the account isn't admitted to the closed alpha yet and offer a **"Try another account"** / **"Get a new code"** action — don't retry the same code or request.
+- **Updated Terms (`LegalAcceptanceRequiredError`):** Also occurs during sign-in when the user hasn't accepted the latest Terms and Privacy Policy. Direct them to **[discovr.media](https://discovr.media)** to review and accept the updated Terms, then let them sign in again.
+- **Network error:** Show a retry button ("Check your connection and try again.").
+- **Other errors:** Show a generic message ("Sign-in failed. Try again.").
 
 ## When API calls fail
 
@@ -155,16 +209,8 @@ function httpStatus(err: unknown): number | undefined {
 try {
 	const page = await client.createPage();
 	// Use page normally
+	console.log(page.id);
 } catch (err) {
-	if (err instanceof AccessNotGrantedError) {
-		// Account is still on the waitlist — show a waitlist screen, don't retry.
-		console.log("Your account isn't active yet.");
-		return;
-	}
-	if (err instanceof LegalAcceptanceRequiredError) {
-		console.log("Please accept the latest Terms to continue.");
-		return;
-	}
 	if (err instanceof CursorExpiredError) {
 		// A pagination token is no longer usable, typically because the
 		// recommendations turned over. The page id is still good: reload the
@@ -172,13 +218,40 @@ try {
 		await restartPagination();
 		return;
 	}
+	if (err instanceof RateLimitedError) {
+		console.log(`Too many requests. Try again in ${err.retryInSeconds}s.`);
+		return;
+	}
+	if (err instanceof RequestLoopError) {
+		// Blocked locally by the SDK loop guard — fix the caller loop; don't auto-retry.
+		console.log(`Request loop detected. Pausing for ${err.retryInSeconds}s.`);
+		return;
+	}
+	if (err instanceof ProfileNotFoundError || err instanceof NoProfileSelectedError) {
+		// Active profile was deleted or none is selected — send the user to the profile picker.
+		navigate("/profiles");
+		return;
+	}
+	if (err instanceof NotSignedInError || err instanceof TokenInvalidError) {
+		// The user is signed out (or their credential was revoked).
+		await showSignInUI();
+		return;
+	}
+	if (err instanceof AuthTimeoutError) {
+		console.log("Request timed out. Check your connection and retry.");
+		return;
+	}
+	if (err instanceof DiscovrError) {
+		// Any other typed SDK error
+		console.log("Request failed:", err.code, err.message);
+		return;
+	}
 	switch (httpStatus(err)) {
 		case 401:
-			// The user is signed out. Nothing else produces a 401 any more.
+			// The user is signed out.
 			await showSignInUI();
 			break;
 		case 403:
-			// The SDK sent the wrong kind of credential — a bug, not a user problem.
 			console.log("Internal error. Please report this if it keeps happening.");
 			break;
 		case undefined:
@@ -196,12 +269,25 @@ import api.discovr.DiscovrException
 
 try {
     val page = client.createPage()
-} catch (_: AccessNotGrantedError) {
-    println("Your account isn't active yet.")
-} catch (_: LegalAcceptanceRequiredError) {
-    println("Please accept the latest Terms to continue.")
+    println(page.id)
 } catch (_: CursorExpiredError) {
     restartPagination()
+} catch (e: RateLimitedError) {
+    println("Too many requests. Try again in ${e.retryInSeconds}s.")
+} catch (e: RequestLoopError) {
+    // Blocked locally by the SDK loop guard — fix the caller loop; don't auto-retry.
+    println("Request loop detected. Pausing for ${e.retryInSeconds}s.")
+} catch (_: ProfileNotFoundError) {
+    navigate("/profiles")
+} catch (_: NoProfileSelectedError) {
+    navigate("/profiles")
+} catch (_: NotSignedInError) {
+    showSignInUI()
+} catch (_: TokenInvalidError) {
+    showSignInUI()
+} catch (e: DiscovrError) {
+    // Any other typed SDK error
+    println("Request failed: ${e.message}")
 } catch (e: DiscovrException) {
     when (e.statusCode) {
         401 -> showSignInUI()
@@ -224,12 +310,6 @@ func handleAPICallErrors() async {
         let page = try await client.createPage()
         // Use page normally
         print(page.id)
-    } catch AuthError.accessNotGranted {
-        // Account is still on the waitlist — show a waitlist screen, don't retry.
-        print("Your account isn't active yet.")
-    } catch AuthError.legalAcceptanceRequired {
-        // Account needs to accept the latest Terms before continuing.
-        print("Please accept the latest Terms to continue.")
     } catch AuthError.cursorExpired {
         // A pagination token is no longer usable, typically because the
         // recommendations turned over. The page id is still good: reload the
@@ -237,8 +317,20 @@ func handleAPICallErrors() async {
         restartPagination()
     } catch AuthError.rateLimited(let retryInSeconds) {
         print("Too many requests. Try again in \(retryInSeconds)s.")
+    } catch let error as RequestLoopError {
+        // Blocked locally by the SDK loop guard — fix the caller loop; don't auto-retry.
+        print("Request loop detected. Pausing for \(error.retryInSeconds)s.")
+    } catch AuthError.profileNotFound, AuthError.noProfileSelected {
+        // Active profile was deleted or none is selected — send the user to the profile picker.
+        navigate("/profiles")
+    } catch AuthError.notSignedIn, AuthError.tokenInvalid {
+        // The user is signed out (or their credential was revoked).
+        showSignInUI()
+    } catch let error as AuthError {
+        // Any other typed SDK error
+        print("Request failed: \(error)")
     } catch ErrorResponse.error(401, _, _, _) {
-        // The user is signed out. Nothing else produces a 401 any more.
+        // The user is signed out.
         showSignInUI()
     } catch ErrorResponse.error(403, _, _, _) {
         print("Internal error. Please report this if it keeps happening.")
@@ -251,8 +343,11 @@ func handleAPICallErrors() async {
 </CodeGroup>
 
 <Note>
-	A `401` means exactly one thing: the user is signed out. Page ids never expire, so a page or row
-	call can't produce one for any other reason.
+	A `401` on a data call means the user is signed out (their session lapsed or was revoked). Page
+	IDs never expire, so a page or row call never produces a `401` for stale content — recommendation
+	turnover surfaces as `CursorExpiredError` (`409 cursor-expired`). Waitlist
+	(`AccessNotGrantedError`) and Terms (`LegalAcceptanceRequiredError`) gates are enforced during
+	sign-in, not on `createPage()` or browse calls.
 </Note>
 
 **Error mapping:**
@@ -261,22 +356,25 @@ Actionable failures arrive as **typed error classes** across every tier (sign-in
 
 **Typed errors — catch by type (all tiers):**
 
-| Error class (TS / Kotlin)      | Swift (`AuthError`)             | Wire code (`error`)            | What to do                                                              |
-| ------------------------------ | ------------------------------- | ------------------------------ | ----------------------------------------------------------------------- |
-| `ClientNotFoundError`          | `.clientNotFound`               | `client-not-found`             | Check your Client ID in `DiscovrClient()`.                              |
-| `TokenInvalidError`            | `.tokenInvalid`                 | `token-invalid`                | Prompt the user to sign in again.                                       |
-| `AccessNotGrantedError`        | `.accessNotGranted`             | `access-not-granted`           | Account is on the waitlist — show a waitlist screen, don't retry.       |
-| `LegalAcceptanceRequiredError` | `.legalAcceptanceRequired`      | `legal-acceptance-required`    | Ask the user to accept the latest Terms before continuing.              |
-| `ProfileNotFoundError`         | `.profileNotFound`              | `profile-not-found`            | The profile no longer exists — return to the profile picker.            |
-| `CursorExpiredError`           | `.cursorExpired`                | `cursor-expired`               | Reload the page (`getPage` + `getRows`, no token) and replace the list. |
-| `RateLimitedError`             | `.rateLimited(retryInSeconds:)` | `rate-limited`                 | Back off by `retryInSeconds`, then retry.                               |
-| `SessionExpiredError`          | `.sessionExpired`               | `session-expired`              | Sign-in window expired — start sign-in again.                           |
-| `SessionConsumedError`         | `.sessionConsumed`              | `session-already-consumed`     | Sign-in link already used — start sign-in again.                        |
-| `DeviceCodeExpiredError`       | `.deviceCodeExpired`            | `device-code-expired`          | Device code expired — request a new one.                                |
-| `DeviceCodeConsumedError`      | `.deviceCodeConsumed`           | `device-code-already-consumed` | Code already used — request a new one.                                  |
-| `DeviceCodeDeniedError`        | `.deviceCodeDenied`             | `device-code-denied`           | Declined on the phone — offer to try again.                             |
-| `AuthCancelledError`           | `.cancelled`                    | `authorization-cancelled`      | Nothing: the person chose to stop.                                      |
-| `NotSignedInError`             | `.notSignedIn`                  | —                              | Prompt the user to sign in.                                             |
+| Error class (TS / Kotlin)                                                                                                   | Swift                                    | Wire code (`error`)                                                                              | What to do                                                                                                |
+| --------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| `ClientNotFoundError`                                                                                                       | `AuthError.clientNotFound`               | `client-not-found`                                                                               | Check your Client ID in `DiscovrClient()`.                                                                |
+| `TokenInvalidError`                                                                                                         | `AuthError.tokenInvalid`                 | `token-invalid`, `token-expired`, `wrong-token-kind`, `client-mismatch`, `code-verifier-invalid` | Credential was rejected or revoked — prompt the user to sign in again.                                    |
+| `AccessNotGrantedError`                                                                                                     | `AuthError.accessNotGranted`             | `access-not-granted`                                                                             | Occurs at sign-in: account is on the waitlist — show a waitlist screen & "Try another account".           |
+| `LegalAcceptanceRequiredError`                                                                                              | `AuthError.legalAcceptanceRequired`      | `legal-acceptance-required`                                                                      | Occurs at sign-in: direct the user to [discovr.media](https://discovr.media) to accept Terms, then retry. |
+| `ProfileNotFoundError`                                                                                                      | `AuthError.profileNotFound`              | `profile-not-found`                                                                              | The profile no longer exists — return to the profile picker.                                              |
+| `NoProfileSelectedError`                                                                                                    | `AuthError.noProfileSelected`            | — (client-side)                                                                                  | Call `selectProfile()` before calling session-tier methods.                                               |
+| `CursorExpiredError`                                                                                                        | `AuthError.cursorExpired`                | `cursor-expired`                                                                                 | Reload the page (`getPage` + `getRows`, no token) and replace the list.                                   |
+| `RateLimitedError`                                                                                                          | `AuthError.rateLimited(retryInSeconds:)` | `rate-limited`                                                                                   | Back off by `retryInSeconds`, then retry.                                                                 |
+| `RequestLoopError`                                                                                                          | `RequestLoopError`                       | — (client-side)                                                                                  | SDK loop guard tripped before hitting the network — fix your caller loop; don't auto-retry.               |
+| `AuthTimeoutError` _(TS)_ / `HttpRequestTimeoutException` _(Kotlin auth)_ · `TimeoutCancellationException` _(Kotlin cache)_ | `URLError.timedOut`                      | — (client-side)                                                                                  | Request timed out — show a retry button and check connectivity.                                           |
+| `SessionExpiredError`                                                                                                       | `AuthError.sessionExpired`               | `session-expired`, `session-not-found`                                                           | Sign-in window expired — start sign-in again.                                                             |
+| `SessionConsumedError`                                                                                                      | `AuthError.sessionConsumed`              | `session-already-consumed`                                                                       | Sign-in link already used — start sign-in again.                                                          |
+| `DeviceCodeExpiredError`                                                                                                    | `AuthError.deviceCodeExpired`            | `device-code-expired`, `device-code-not-found`                                                   | Device code expired or unknown — request a new one.                                                       |
+| `DeviceCodeConsumedError`                                                                                                   | `AuthError.deviceCodeConsumed`           | `device-code-already-consumed`                                                                   | Code already used — request a new one.                                                                    |
+| `DeviceCodeDeniedError`                                                                                                     | `AuthError.deviceCodeDenied`             | `device-code-denied`                                                                             | Declined on the phone — offer to try again with a new code.                                               |
+| `AuthCancelledError`                                                                                                        | `AuthError.cancelled`                    | `authorization-cancelled` _(callback-only)_                                                      | Nothing: the person chose to stop.                                                                        |
+| `NotSignedInError`                                                                                                          | `AuthError.notSignedIn`                  | — (client-side)                                                                                  | Prompt the user to sign in.                                                                               |
 
 <Warning>
 	`SessionExpiredError` is about the **sign-in window**, not a browsing session. A pagination cursor
@@ -285,29 +383,31 @@ Actionable failures arrive as **typed error classes** across every tier (sign-in
 
 **Other HTTP failures — branch on status:**
 
-| Status        | Wire code (`error`)                      | What to do                                                                          |
-| ------------- | ---------------------------------------- | ----------------------------------------------------------------------------------- |
-| `401`         | `token-invalid` / `token-expired`        | The user is signed out. Show the sign-in UI.                                        |
-| `403`         | `wrong-token-kind` / `permission-denied` | If not one of the typed 403s above, show a generic error and report if it persists. |
-| `404`         | `not-found`                              | The resource doesn't exist. Go back to a known-good page.                           |
-| `409`         | `duplicate`                              | The item already exists.                                                            |
-| `500` / `503` | `internal-error` / `service-unavailable` | "Something went wrong. Try again."                                                  |
-| No status     | —                                        | The request never left the device. "Check your connection and try again."           |
+| Status        | Wire code (`error`)                                                                                                                                      | What to do                                                                                     |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `400`         | `invalid-input`, `redirect-uri-not-registered`, `redirect-uri-invalid`, `opener-origin-not-allowed`, `code-challenge-required`, `code-challenge-invalid` | Fix the request parameters or register the URL/origin in **Clients → Redirect URLs**.          |
+| `401`         | `token-invalid`, `token-expired`                                                                                                                         | The user is signed out. Show the sign-in UI.                                                   |
+| `403`         | `wrong-token-kind`, `permission-denied`, `direct-access-denied`                                                                                          | If not one of the typed 403s above, verify you're using the right token tier and API hostname. |
+| `404`         | `not-found`                                                                                                                                              | The resource doesn't exist. Go back to a known-good page.                                      |
+| `409`         | `duplicate`                                                                                                                                              | The item already exists.                                                                       |
+| `500` / `503` | `internal-error`, `data-integrity`, `service-unavailable`, `upstream-unavailable`, `device-code-busy`, `demo-unavailable`                                | Transient server failure — wait briefly and retry ("Something went wrong. Try again.").        |
+| No status     | —                                                                                                                                                        | The request never left the device. "Check your connection and try again."                      |
 
 ## Rate limits
 
 Discovr applies per-endpoint-group rate limits to keep the service responsive. Limits are enforced per user (within your app) on authenticated endpoints and per IP on unauthenticated sign-in and media-lookup endpoints:
 
-| Endpoint group                                                                                                                                                                                 | Limit                                      | Scope    |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ | -------- |
-| Page creation (`createPage`)                                                                                                                                                                   | 12 / min                                   | Per user |
-| Search (`searchMedia`)                                                                                                                                                                         | 25 / min                                   | Per user |
-| Avatar gallery & GIF search (`getProfileImages`, `searchGifs`)                                                                                                                                 | 25 / min                                   | Per IP   |
-| Browsing, media details, profiles, lists, title state, scrobbling (`getPage`, `getRows`, `getRowItems`, `getMedia`, `getTitleState`, `setRating`, `scrobble`, `markWatched`, `getProfiles`, …) | 60 / min                                   | Per user |
-| Profile session minting, auth sessions, legal acceptance (`selectProfile`, `switchProfile`, …)                                                                                                 | 20 / min                                   | Per user |
-| Web sign-in authorize / token exchange                                                                                                                                                         | 20 / min (authorize) · 30 / min (exchange) | Per IP   |
-| Device-code sign-in requests (`signInWithDeviceCode`)                                                                                                                                          | 60 / hour                                  | Per IP   |
-| Demo sandbox creation (`signInWithDemo`)                                                                                                                                                       | 5 / hour                                   | Per IP   |
+| Endpoint group                                                                                                                                                                                                                                                                     | Limit                                      | Scope    |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ | -------- |
+| Page creation (`POST /pages`, `createPage`)                                                                                                                                                                                                                                        | 12 / min                                   | Per user |
+| Search (`GET /search`, `searchMedia`)                                                                                                                                                                                                                                              | 25 / min                                   | Per user |
+| Avatar gallery & GIF search (`GET /profile-images`, `GET /gif-search`)                                                                                                                                                                                                             | 25 / min                                   | Per IP   |
+| Browsing, media details, skip segments, profiles, lists, title state, scrobbling, genre/provider catalogs (`getPage`, `getRows`, `getRowItems`, `getMedia`, `getMediaSegments`, `getTitleState`, `setRating`, `scrobble`, `getProfiles`, `listGenrePages`, `listProviderPages`, …) | 60 / min                                   | Per user |
+| Session token minting & device sign-out (`POST /auth/session-token`, `DELETE /auth/session`, `selectProfile`, `switchProfile`, `signOut`)                                                                                                                                          | 20 / min                                   | Per user |
+| Web sign-in authorize / token exchange (`GET /auth/web/authorize`, `POST /auth/web/token`)                                                                                                                                                                                         | 20 / min (authorize) · 30 / min (exchange) | Per IP   |
+| Device-code polling (`POST /auth/device-codes/{deviceCode}/poll`)                                                                                                                                                                                                                  | 200 / min _(follow server `interval`)_     | Per IP   |
+| Device-code sign-in requests (`POST /auth/device-codes`, `signInWithDeviceCode`)                                                                                                                                                                                                   | 60 / hour                                  | Per IP   |
+| Demo sandbox creation (`POST /auth/demo-session`, `signInWithDemo`)                                                                                                                                                                                                                | 5 / hour                                   | Per IP   |
 
 When you exceed a limit, the API responds with `429 rate-limited` and the SDK throws `RateLimitedError` (`AuthError.rateLimited(retryInSeconds:)` in Swift). Wait `retryInSeconds` seconds before retrying — retrying immediately keeps the bucket full and extends the throttle.
 

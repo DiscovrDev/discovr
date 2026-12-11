@@ -24,7 +24,7 @@ the credentials stored on the device.
 <Accordion title="View response structure">
 ```json
 {
-  "revoked": false
+  "revoked": true
 }
 ```
 </Accordion>
@@ -59,7 +59,7 @@ suspend fun example(client: DiscovrClient) {
 ```swift Swift
 import Discovr
 
-let client = DiscovrClient(clientId: "your-client-id")
+let client = await DiscovrClient(clientId: "your-client-id")
 // Response / argument types:
 // SignOutResponse
 let response: SignOutResponse = try await client.signOutSession()
