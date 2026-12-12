@@ -100,8 +100,8 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      # Uploads and validates the deployment. Releasing it from the Central Portal is
-      # a manual step until the first versions have been checked.
+      # Uploads, validates, and automatically releases to Maven Central
+      # (automaticRelease = true in build.gradle.kts).
       - name: Publish
         working-directory: sdks/kotlin
         env:

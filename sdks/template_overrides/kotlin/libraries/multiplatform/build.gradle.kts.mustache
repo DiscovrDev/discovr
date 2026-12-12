@@ -100,7 +100,7 @@ kotlin {
 // Published to Maven Central by the release workflow. Signing only runs when the
 // release job supplies a key, so local and CI builds stay unsigned.
 mavenPublishing {
-    publishToMavenCentral()
+    publishToMavenCentral(automaticRelease = true)
     if (providers.gradleProperty("signingInMemoryKey").isPresent) {
         signAllPublications()
     }

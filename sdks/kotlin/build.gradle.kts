@@ -7,7 +7,7 @@ plugins {
 }
 
 group = "media.discovr"
-version = "1.0.0-alpha.1"
+version = "1.0.0-alpha.2"
 
 val kotlin_version = "2.2.20"
 val coroutines_version = "1.10.2"
@@ -92,12 +92,12 @@ kotlin {
 // Published to Maven Central by the release workflow. Signing only runs when the
 // release job supplies a key, so local and CI builds stay unsigned.
 mavenPublishing {
-    publishToMavenCentral()
+    publishToMavenCentral(automaticRelease = true)
     if (providers.gradleProperty("signingInMemoryKey").isPresent) {
         signAllPublications()
     }
 
-    coordinates("media.discovr", "discovr-sdk", "1.0.0-alpha.1")
+    coordinates("media.discovr", "discovr-sdk", "1.0.0-alpha.2")
 
     pom {
         name.set("Discovr SDK")

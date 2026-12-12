@@ -30,7 +30,7 @@ info:
     prefetching or calling it on hover/focus registers every loaded tile
     similarly to the viewer liking the title and will skew their
     recommendations. Pass the item's `ref` when you have one.
-  version: 1.0.0-alpha.1
+  version: 1.0.0-alpha.2
   license:
     name: Discovr Developer Terms
     url: https://discovr.media/terms
