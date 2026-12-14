@@ -40,7 +40,7 @@ import kotlinx.serialization.json.JsonClassDiscriminator
  * @param year Release year (the first air year for TV). Absent when the title has no date.
  * @param rating Average viewer rating out of 10, to one decimal. Absent until a title has votes.
  * @param genres Genre names, most relevant first. Absent when none are known.
- * @param logoPath Title logo image URLs (English preferred) keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`). `null` when the title has no logo. Always present on `hero` items. On row items it is added when the items are served, and is absent only if the catalogue couldn't be reached for that title; fetch the row's items again to fill it in. 
+ * @param logoPath Title logo image URLs (English preferred, falling back to the title's original language) keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`). `null` when the title has no logo. Populated on `hero` items whenever available (`null` only when no matching titles have a logo). On row items it is added when the items are served, and is absent only if the catalogue couldn't be reached for that title; fetch the row's items again to fill it in. 
  * @param videos The title's videos, as `getMediaAssets` returns them. Added to row and hero items when they are served, and absent only if the catalogue couldn't be reached for that title.
  * @param runtime Running time in minutes. Movies only, and absent when the catalogue has none. Added to row and hero items when they are served.
  * @param numberOfSeasons How many seasons the show has, matching `getMedia()`. TV only, and absent when the catalogue has none. Added to row and hero items when they are served.
@@ -77,7 +77,7 @@ sealed class RowItem {
     @SerialName(value = "rating") abstract val rating: kotlin.Double?
     /* Genre names, most relevant first. Absent when none are known. */
     @SerialName(value = "genres") abstract val genres: kotlin.collections.List<kotlin.String>?
-    /* Title logo image URLs (English preferred) keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`). `null` when the title has no logo. Always present on `hero` items. On row items it is added when the items are served, and is absent only if the catalogue couldn't be reached for that title; fetch the row's items again to fill it in.  */
+    /* Title logo image URLs (English preferred, falling back to the title's original language) keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`). `null` when the title has no logo. Populated on `hero` items whenever available (`null` only when no matching titles have a logo). On row items it is added when the items are served, and is absent only if the catalogue couldn't be reached for that title; fetch the row's items again to fill it in.  */
     @SerialName(value = "logo_path") abstract val logoPath: kotlin.collections.Map<kotlin.String, kotlin.String>?
     /* The title's videos, as `getMediaAssets` returns them. Added to row and hero items when they are served, and absent only if the catalogue couldn't be reached for that title. */
     @SerialName(value = "videos") abstract val videos: kotlin.collections.List<MediaVideo>?

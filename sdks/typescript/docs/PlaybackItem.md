@@ -17,6 +17,7 @@ Name | Type
 `logoPath` | { [key: string]: string; }
 `episodeImage` | { [key: string]: string; }
 `episodeTitle` | string
+`runtime` | number
 `progress` | number
 `updatedAt` | Date
 `season` | number
@@ -41,6 +42,7 @@ const example = {
   "logoPath": {w185=https://cdn.example.com/w185/wwemzKWzjKYJFfCeiB57q3r4Bcm.png, w500=https://cdn.example.com/w500/wwemzKWzjKYJFfCeiB57q3r4Bcm.png, original=https://cdn.example.com/original/wwemzKWzjKYJFfCeiB57q3r4Bcm.png},
   "episodeImage": {w185=https://cdn.example.com/w185/kqjL17yufvn9OVLyXYpvtyrFfak.jpg, w500=https://cdn.example.com/w500/kqjL17yufvn9OVLyXYpvtyrFfak.jpg, original=https://cdn.example.com/original/kqjL17yufvn9OVLyXYpvtyrFfak.jpg},
   "episodeTitle": Winter Is Coming,
+  "runtime": 58,
   "progress": 45.5,
   "updatedAt": 2023-01-15T00:00:00.000Z,
   "season": 2,

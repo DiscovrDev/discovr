@@ -34,7 +34,7 @@ public struct MediaItem: Sendable, Codable, ParameterConvertible, Hashable {
     public var rating: Double?
     /** Genre names, most relevant first. Absent when none are known. */
     public var genres: [String]?
-    /** Title logo image URLs (English preferred) keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`). `null` when the title has no logo. Always present on `hero` items. On row items it is added when the items are served, and is absent only if the catalogue couldn't be reached for that title; fetch the row's items again to fill it in.  */
+    /** Title logo image URLs (English preferred, falling back to the title's original language) keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`). `null` when the title has no logo. Populated on `hero` items whenever available (`null` only when no matching titles have a logo). On row items it is added when the items are served, and is absent only if the catalogue couldn't be reached for that title; fetch the row's items again to fill it in.  */
     public var logoPath: [String: String]?
     /** The title's videos, as `getMediaAssets` returns them. Added to row and hero items when they are served, and absent only if the catalogue couldn't be reached for that title. */
     public var videos: [MediaVideo]?

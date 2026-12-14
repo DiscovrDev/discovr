@@ -25,7 +25,8 @@ const titleArtworkAdmitsNull: [
 const playbackArtworkAdmitsNull: [
 	AdmitsNull<PlaybackItem["posterPath"]>,
 	AdmitsNull<PlaybackItem["backdropPath"]>,
-] = [true, true];
+	AdmitsNull<PlaybackItem["runtime"]>,
+] = [true, true, true];
 const skipSegmentNullablesAdmitNull: [
 	AdmitsNull<SkipSegment["endMs"]>,
 	AdmitsNull<SkipSegmentsResponse["season"]>,
@@ -42,7 +43,7 @@ const nonNullableRejectsNull: [
 describe("list items with null artwork", () => {
 	it("types poster_path and backdrop_path as nullable", () => {
 		expect(titleArtworkAdmitsNull).toEqual([true, true]);
-		expect(playbackArtworkAdmitsNull).toEqual([true, true]);
+		expect(playbackArtworkAdmitsNull).toEqual([true, true, true]);
 		expect(skipSegmentNullablesAdmitNull).toEqual([true, true, true]);
 		expect(nonNullableRejectsNull).toEqual([false, false, false]);
 	});
@@ -91,6 +92,7 @@ describe("list items with null artwork", () => {
 					title: "Fight Club",
 					poster_path: null,
 					backdrop_path: null,
+					runtime: 139,
 					progress: 42.5,
 					createdAt: "2026-01-15T20:00:00.000Z",
 				},
@@ -101,6 +103,7 @@ describe("list items with null artwork", () => {
 					title: "Breaking Bad",
 					poster_path: null,
 					backdrop_path: null,
+					runtime: null,
 					progress: 0,
 					season: 2,
 					episode: 1,
@@ -115,9 +118,11 @@ describe("list items with null artwork", () => {
 		expect(response.items[0].status).toBe("in_progress");
 		expect(response.items[0].posterPath).toBeNull();
 		expect(response.items[0].backdropPath).toBeNull();
+		expect(response.items[0].runtime).toBe(139);
 		expect(response.items[1].status).toBe("up_next");
 		expect(response.items[1].posterPath).toBeNull();
 		expect(response.items[1].backdropPath).toBeNull();
+		expect(response.items[1].runtime).toBeUndefined();
 		expect(response.items[1].season).toBe(2);
 		expect(response.items[1].reason).toBe("next_season");
 	});

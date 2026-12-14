@@ -91,6 +91,12 @@ export interface PlaybackItem {
      */
     episodeTitle?: string | null;
     /**
+     * Running time in whole minutes (the movie's runtime for movies, or the episode's runtime for episode-level TV items), or `null` when unknown.
+     * @type {number}
+     * @memberof PlaybackItem
+     */
+    runtime?: number | null;
+    /**
      * Playback progress percentage (0–100).
      * @type {number}
      * @memberof PlaybackItem
@@ -174,6 +180,7 @@ export function PlaybackItemFromJSONTyped(json: any, ignoreDiscriminator: boolea
         'logoPath': json['logo_path'] == null ? undefined : json['logo_path'],
         'episodeImage': json['episode_image'] == null ? undefined : json['episode_image'],
         'episodeTitle': json['episode_title'] == null ? undefined : json['episode_title'],
+        'runtime': json['runtime'] == null ? undefined : json['runtime'],
         'progress': json['progress'] == null ? undefined : json['progress'],
         'updatedAt': json['updatedAt'] == null ? undefined : (new Date(json['updatedAt'])),
         'season': json['season'] == null ? undefined : json['season'],
@@ -204,6 +211,7 @@ export function PlaybackItemToJSONTyped(value?: PlaybackItem | null, ignoreDiscr
         'logo_path': value['logoPath'],
         'episode_image': value['episodeImage'],
         'episode_title': value['episodeTitle'],
+        'runtime': value['runtime'],
         'progress': value['progress'],
         'updatedAt': value['updatedAt'] == null ? value['updatedAt'] : value['updatedAt'].toISOString(),
         'season': value['season'],

@@ -447,6 +447,7 @@ describe("PlaybackTracker", () => {
 			title: "Breaking Bad",
 			posterPath: {},
 			backdropPath: {},
+			runtime: 47,
 			season: 2,
 			episode: 5,
 			createdAt: new Date(0),

@@ -260,6 +260,7 @@ final class ContractDecodeTest: XCTestCase {
               "title": "Fight Club",
               "poster_path": null,
               "backdrop_path": null,
+              "runtime": 139,
               "progress": 42.5,
               "createdAt": "2026-01-15T20:00:00.000Z"
             },
@@ -270,6 +271,7 @@ final class ContractDecodeTest: XCTestCase {
               "title": "Breaking Bad",
               "poster_path": null,
               "backdrop_path": null,
+              "runtime": null,
               "progress": 0,
               "season": 2,
               "episode": 1,
@@ -286,9 +288,11 @@ final class ContractDecodeTest: XCTestCase {
         XCTAssertEqual(response.items[0].status, .inProgress)
         XCTAssertNil(response.items[0].posterPath)
         XCTAssertNil(response.items[0].backdropPath)
+        XCTAssertEqual(response.items[0].runtime, 139)
         XCTAssertEqual(response.items[1].status, .upNext)
         XCTAssertNil(response.items[1].posterPath)
         XCTAssertNil(response.items[1].backdropPath)
+        XCTAssertNil(response.items[1].runtime)
         XCTAssertEqual(response.items[1].season, 2)
         XCTAssertEqual(response.items[1].reason, "next_season")
     }

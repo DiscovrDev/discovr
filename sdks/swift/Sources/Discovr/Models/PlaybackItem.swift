@@ -14,6 +14,7 @@ public struct PlaybackItem: Sendable, Codable, ParameterConvertible, Hashable {
         case movie = "movie"
         case tv = "tv"
     }
+    public static let runtimeRule = NumericRule<Int>(minimum: 1, exclusiveMinimum: false, maximum: nil, exclusiveMaximum: false, multipleOf: nil)
     public static let progressRule = NumericRule<Double>(minimum: 0, exclusiveMinimum: false, maximum: 100, exclusiveMaximum: false, multipleOf: nil)
     public static let seasonRule = NumericRule<Int>(minimum: 1, exclusiveMinimum: false, maximum: nil, exclusiveMaximum: false, multipleOf: nil)
     public static let episodeRule = NumericRule<Int>(minimum: 1, exclusiveMinimum: false, maximum: nil, exclusiveMaximum: false, multipleOf: nil)
@@ -36,6 +37,8 @@ public struct PlaybackItem: Sendable, Codable, ParameterConvertible, Hashable {
     public var episodeImage: [String: String]?
     /** The title of the episode (only present for episode-level playback items). */
     public var episodeTitle: String?
+    /** Running time in whole minutes (the movie's runtime for movies, or the episode's runtime for episode-level TV items), or `null` when unknown. */
+    public var runtime: Int?
     /** Playback progress percentage (0–100). */
     public var progress: Double?
     /** ISO 8601 timestamp indicating when playback was last updated. */
@@ -49,7 +52,7 @@ public struct PlaybackItem: Sendable, Codable, ParameterConvertible, Hashable {
     /** Present on `up_next` items to explain why the episode is queued — for example `\"next_episode\"` (next episode in the same season) or `\"next_season\"` (first episode of the next season). Treat this as an open string and tolerate unknown future values.  */
     public var reason: String?
 
-    public init(id: String, ref: String? = nil, mediaType: MediaType, status: PlaybackStatus, title: String, posterPath: [String: String]?, backdropPath: [String: String]?, logoPath: [String: String]? = nil, episodeImage: [String: String]? = nil, episodeTitle: String? = nil, progress: Double? = nil, updatedAt: Date? = nil, season: Int? = nil, episode: Int? = nil, createdAt: Date, reason: String? = nil) {
+    public init(id: String, ref: String? = nil, mediaType: MediaType, status: PlaybackStatus, title: String, posterPath: [String: String]?, backdropPath: [String: String]?, logoPath: [String: String]? = nil, episodeImage: [String: String]? = nil, episodeTitle: String? = nil, runtime: Int? = nil, progress: Double? = nil, updatedAt: Date? = nil, season: Int? = nil, episode: Int? = nil, createdAt: Date, reason: String? = nil) {
         self.id = id
         self.ref = ref
         self.mediaType = mediaType
@@ -60,6 +63,7 @@ public struct PlaybackItem: Sendable, Codable, ParameterConvertible, Hashable {
         self.logoPath = logoPath
         self.episodeImage = episodeImage
         self.episodeTitle = episodeTitle
+        self.runtime = runtime
         self.progress = progress
         self.updatedAt = updatedAt
         self.season = season
@@ -79,6 +83,7 @@ public struct PlaybackItem: Sendable, Codable, ParameterConvertible, Hashable {
         case logoPath = "logo_path"
         case episodeImage = "episode_image"
         case episodeTitle = "episode_title"
+        case runtime
         case progress
         case updatedAt
         case season
@@ -101,6 +106,7 @@ public struct PlaybackItem: Sendable, Codable, ParameterConvertible, Hashable {
         try container.encodeIfPresent(logoPath, forKey: .logoPath)
         try container.encodeIfPresent(episodeImage, forKey: .episodeImage)
         try container.encodeIfPresent(episodeTitle, forKey: .episodeTitle)
+        try container.encodeIfPresent(runtime, forKey: .runtime)
         try container.encodeIfPresent(progress, forKey: .progress)
         try container.encodeIfPresent(updatedAt, forKey: .updatedAt)
         try container.encodeIfPresent(season, forKey: .season)

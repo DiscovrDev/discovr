@@ -203,6 +203,11 @@ PlaybackItem:
       type: [string, "null"]
       description: The title of the episode (only present for episode-level playback items).
       example: "Winter Is Coming"
+    runtime:
+      type: [integer, "null"]
+      minimum: 1
+      description: Running time in whole minutes (the movie's runtime for movies, or the episode's runtime for episode-level TV items), or `null` when unknown.
+      example: 58
     progress:
       type: number
       minimum: 0

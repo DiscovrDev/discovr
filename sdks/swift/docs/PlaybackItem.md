@@ -13,6 +13,7 @@ Name | Type | Description | Notes
 **logoPath** | **[String: String]** | Title logo image URLs (English preferred) keyed by width bucket (&#x60;w45&#x60;, &#x60;w92&#x60;, &#x60;w154&#x60;, &#x60;w185&#x60;, &#x60;w300&#x60;, &#x60;w342&#x60;, &#x60;w500&#x60;, &#x60;w780&#x60;, &#x60;w1280&#x60;, &#x60;original&#x60;). &#x60;null&#x60; when the title has no logo, or the catalogue couldn&#39;t be reached. | [optional] 
 **episodeImage** | **[String: String]** | Episode still image URLs keyed by width bucket. Only present for episode-level playback items. | [optional] 
 **episodeTitle** | **String** | The title of the episode (only present for episode-level playback items). | [optional] 
+**runtime** | **Int** | Running time in whole minutes (the movie&#39;s runtime for movies, or the episode&#39;s runtime for episode-level TV items), or &#x60;null&#x60; when unknown. | [optional] 
 **progress** | **Double** | Playback progress percentage (0–100). | [optional] 
 **updatedAt** | **Date** | ISO 8601 timestamp indicating when playback was last updated. | [optional] 
 **season** | **Int** | Season number (only for TV shows). | [optional] 

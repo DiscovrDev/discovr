@@ -40,7 +40,7 @@ export interface Page {
      */
     createdAt: Date;
     /**
-     * Exactly 10 featured titles for the hero section. They are ordinary `MediaItem`s, and every one has a `logo_path`.
+     * Up to 10 featured titles for the hero section — typically 10, fewer on narrow catalogs, or empty if no titles match. They are ordinary `MediaItem`s, preferring titles with a `logo_path`.
      * 
      * @type {Array<MediaItem>}
      * @memberof Page

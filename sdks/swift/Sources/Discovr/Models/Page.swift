@@ -10,12 +10,12 @@ import Foundation
 /** A recommendation page containing rows of media titles. Its ID comes from its filters alone, so the same page keeps the same ID for every profile, on every device, indefinitely. */
 public struct Page: Sendable, Codable, ParameterConvertible, Hashable {
 
-    public static let heroRule = ArrayRule(minItems: 10, maxItems: 10, uniqueItems: false)
+    public static let heroRule = ArrayRule(minItems: 0, maxItems: 10, uniqueItems: false)
     /** Stable identifier for the page. Safe to store, bookmark or put in a URL. */
     public var id: String
     /** When this view of the page was built. Moves when recommendations refresh; it is not the page's own age. */
     public var createdAt: Date
-    /** Exactly 10 featured titles for the hero section. They are ordinary `MediaItem`s, and every one has a `logo_path`.  */
+    /** Up to 10 featured titles for the hero section — typically 10, fewer on narrow catalogs, or empty if no titles match. They are ordinary `MediaItem`s, preferring titles with a `logo_path`.  */
     public var hero: [MediaItem]
     /** Human-readable page title, suitable for a breadcrumb (e.g. \"Movies & Series • Anime • Fantasy\").  Present only for pages that carry their own name — navigation tiles and built-in pages. `POST /pages` takes no name, so a page you create from filters alone has none. Absent otherwise — read it defensively.  */
     public var name: String?

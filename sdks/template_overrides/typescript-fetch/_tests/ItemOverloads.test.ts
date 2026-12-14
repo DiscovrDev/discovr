@@ -36,6 +36,7 @@ describe("DiscovrClient item-taking overloads (A16)", () => {
 		title: "Breaking Bad",
 		posterPath: {},
 		backdropPath: {},
+		runtime: 47,
 		season: 1,
 		episode: 3,
 		createdAt: new Date(0),

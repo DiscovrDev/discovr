@@ -164,6 +164,7 @@ class RefOrIdTest {
             title = "Fight Club",
             posterPath = images,
             backdropPath = images,
+            runtime = 139,
             createdAt = at,
             ref = "MV_550@ctx",
         )

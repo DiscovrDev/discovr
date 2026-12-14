@@ -35,6 +35,7 @@ import kotlinx.serialization.encoding.*
  * @param logoPath Title logo image URLs (English preferred) keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`). `null` when the title has no logo, or the catalogue couldn't be reached.
  * @param episodeImage Episode still image URLs keyed by width bucket. Only present for episode-level playback items.
  * @param episodeTitle The title of the episode (only present for episode-level playback items).
+ * @param runtime Running time in whole minutes (the movie's runtime for movies, or the episode's runtime for episode-level TV items), or `null` when unknown.
  * @param progress Playback progress percentage (0–100).
  * @param updatedAt ISO 8601 timestamp indicating when playback was last updated.
  * @param season Season number (only for TV shows).
@@ -77,6 +78,9 @@ data class PlaybackItem (
 
     /* The title of the episode (only present for episode-level playback items). */
     @SerialName(value = "episode_title") val episodeTitle: kotlin.String? = null,
+
+    /* Running time in whole minutes (the movie's runtime for movies, or the episode's runtime for episode-level TV items), or `null` when unknown. */
+    @SerialName(value = "runtime") val runtime: kotlin.Int? = null,
 
     /* Playback progress percentage (0–100). */
     @SerialName(value = "progress") val progress: kotlin.Double? = null,

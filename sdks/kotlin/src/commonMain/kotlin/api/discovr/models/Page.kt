@@ -26,7 +26,7 @@ import kotlinx.serialization.encoding.*
  *
  * @param id Stable identifier for the page. Safe to store, bookmark or put in a URL.
  * @param createdAt When this view of the page was built. Moves when recommendations refresh; it is not the page's own age.
- * @param hero Exactly 10 featured titles for the hero section. They are ordinary `MediaItem`s, and every one has a `logo_path`. 
+ * @param hero Up to 10 featured titles for the hero section — typically 10, fewer on narrow catalogs, or empty if no titles match. They are ordinary `MediaItem`s, preferring titles with a `logo_path`. 
  * @param name Human-readable page title, suitable for a breadcrumb (e.g. \"Movies & Series • Anime • Fantasy\").  Present only for pages that carry their own name — navigation tiles and built-in pages. `POST /pages` takes no name, so a page you create from filters alone has none. Absent otherwise — read it defensively. 
  */
 @Serializable
@@ -39,7 +39,7 @@ data class Page (
     /* When this view of the page was built. Moves when recommendations refresh; it is not the page's own age. */
     @SerialName(value = "createdAt") @Required val createdAt: kotlin.time.Instant,
 
-    /* Exactly 10 featured titles for the hero section. They are ordinary `MediaItem`s, and every one has a `logo_path`.  */
+    /* Up to 10 featured titles for the hero section — typically 10, fewer on narrow catalogs, or empty if no titles match. They are ordinary `MediaItem`s, preferring titles with a `logo_path`.  */
     @SerialName(value = "hero") @Required val hero: kotlin.collections.List<MediaItem>,
 
     /* Human-readable page title, suitable for a breadcrumb (e.g. \"Movies & Series • Anime • Fantasy\").  Present only for pages that carry their own name — navigation tiles and built-in pages. `POST /pages` takes no name, so a page you create from filters alone has none. Absent otherwise — read it defensively.  */

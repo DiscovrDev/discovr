@@ -89,7 +89,7 @@ export interface MediaItem {
      */
     genres?: Array<string>;
     /**
-     * Title logo image URLs (English preferred) keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`). `null` when the title has no logo. Always present on `hero` items. On row items it is added when the items are served, and is absent only if the catalogue couldn't be reached for that title; fetch the row's items again to fill it in.
+     * Title logo image URLs (English preferred, falling back to the title's original language) keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`). `null` when the title has no logo. Populated on `hero` items whenever available (`null` only when no matching titles have a logo). On row items it is added when the items are served, and is absent only if the catalogue couldn't be reached for that title; fetch the row's items again to fill it in.
      * 
      * @type {{ [key: string]: string; }}
      * @memberof MediaItem

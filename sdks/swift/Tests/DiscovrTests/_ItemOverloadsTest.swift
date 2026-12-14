@@ -183,7 +183,7 @@ final class ItemOverloadsTest: XCTestCase {
         let titleRefs: [any DiscovrTitleRef] = [
             MediaItem(id: "MV_550", title: "Fight Club", overview: "", mediaType: .movie, type: .media, ref: "MV_550@row"),
             TitleListItem(id: "TV_1396", mediaType: .tv, title: "Breaking Bad", posterPath: [:], backdropPath: [:], rating: .liked, watchlist: true, updatedAt: at),
-            PlaybackItem(id: "TV_1396", ref: "TV_1396@cw", mediaType: .tv, status: .inProgress, title: "Breaking Bad", posterPath: [:], backdropPath: [:], season: 2, episode: 5, createdAt: at),
+            PlaybackItem(id: "TV_1396", ref: "TV_1396@cw", mediaType: .tv, status: .inProgress, title: "Breaking Bad", posterPath: [:], backdropPath: [:], runtime: 47, season: 2, episode: 5, createdAt: at),
             SearchResult(id: "MV_13", tmdbId: 13, mediaType: .movie, ref: "MV_13@sr"),
             SimilarResult(id: "MV_14", ref: "MV_14@sim", tmdbId: 14, mediaType: .movie),
             KnownForItem(id: "MV_15", ref: "MV_15@kf", tmdbId: 15, mediaType: .movie),
@@ -251,7 +251,7 @@ final class ItemOverloadsTest: XCTestCase {
         let at = Date(timeIntervalSince1970: 0)
         let mediaItem = MediaItem(id: "MV_550", title: "Fight Club", overview: "", mediaType: .movie, type: .media, ref: "MV_550@row")
         let titleNoRef = TitleListItem(id: "TV_1396", mediaType: .tv, title: "Breaking Bad", posterPath: [:], backdropPath: [:], rating: .liked, watchlist: true, updatedAt: at)
-        let playbackItem = PlaybackItem(id: "TV_1396", ref: "TV_1396@cw", mediaType: .tv, status: .inProgress, title: "Breaking Bad", posterPath: [:], backdropPath: [:], season: 2, episode: 5, createdAt: at)
+        let playbackItem = PlaybackItem(id: "TV_1396", ref: "TV_1396@cw", mediaType: .tv, status: .inProgress, title: "Breaking Bad", posterPath: [:], backdropPath: [:], runtime: 47, season: 2, episode: 5, createdAt: at)
         let navTile = NavigationItem(id: "nav-action", title: "Action", pageId: "pAction123", ref: "pAction123@nav", type: .navigation)
         let provTile = ProviderItem(id: "prov-8", title: "Provider", pageId: "pProv8", type: .provider, paths: [:])
 

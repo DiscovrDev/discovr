@@ -70,6 +70,7 @@ class ContractDecodeTest {
                   "title": "Fight Club",
                   "poster_path": null,
                   "backdrop_path": null,
+                  "runtime": 139,
                   "progress": 42.5,
                   "createdAt": "2026-01-15T20:00:00.000Z"
                 },
@@ -80,6 +81,7 @@ class ContractDecodeTest {
                   "title": "Breaking Bad",
                   "poster_path": null,
                   "backdrop_path": null,
+                  "runtime": null,
                   "progress": 0,
                   "season": 2,
                   "episode": 1,
@@ -96,9 +98,11 @@ class ContractDecodeTest {
         assertEquals(PlaybackStatus.in_progress, response.items[0].status)
         assertNull(response.items[0].posterPath)
         assertNull(response.items[0].backdropPath)
+        assertEquals(139, response.items[0].runtime)
         assertEquals(PlaybackStatus.up_next, response.items[1].status)
         assertNull(response.items[1].posterPath)
         assertNull(response.items[1].backdropPath)
+        assertNull(response.items[1].runtime)
         assertEquals(2, response.items[1].season)
         assertEquals("next_season", response.items[1].reason)
     }

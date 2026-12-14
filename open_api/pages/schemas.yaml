@@ -92,12 +92,12 @@ Page:
       description: When this view of the page was built. Moves when recommendations refresh; it is not the page's own age.
     hero:
       type: array
-      minItems: 10
+      minItems: 0
       maxItems: 10
       items:
         $ref: "#/MediaItem"
       description: |
-        Exactly 10 featured titles for the hero section. They are ordinary `MediaItem`s, and every one has a `logo_path`.
+        Up to 10 featured titles for the hero section — typically 10, fewer on narrow catalogs, or empty if no titles match. They are ordinary `MediaItem`s, preferring titles with a `logo_path`.
     name:
       type: string
       description: |
@@ -247,7 +247,7 @@ MediaItem:
     logo_path:
       type: [object, "null"]
       description: |
-        Title logo image URLs (English preferred) keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`). `null` when the title has no logo. Always present on `hero` items. On row items it is added when the items are served, and is absent only if the catalogue couldn't be reached for that title; fetch the row's items again to fill it in.
+        Title logo image URLs (English preferred, falling back to the title's original language) keyed by width bucket (`w45`, `w92`, `w154`, `w185`, `w300`, `w342`, `w500`, `w780`, `w1280`, `original`). `null` when the title has no logo. Populated on `hero` items whenever available (`null` only when no matching titles have a logo). On row items it is added when the items are served, and is absent only if the catalogue couldn't be reached for that title; fetch the row's items again to fill it in.
       additionalProperties:
         type: string
         format: uri

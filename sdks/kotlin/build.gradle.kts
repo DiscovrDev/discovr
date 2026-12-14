@@ -7,7 +7,7 @@ plugins {
 }
 
 group = "media.discovr"
-version = "1.0.0-alpha.2"
+version = "1.0.0-alpha.3"
 
 val kotlin_version = "2.2.20"
 val coroutines_version = "1.10.2"
@@ -97,7 +97,7 @@ mavenPublishing {
         signAllPublications()
     }
 
-    coordinates("media.discovr", "discovr-sdk", "1.0.0-alpha.2")
+    coordinates("media.discovr", "discovr-sdk", "1.0.0-alpha.3")
 
     pom {
         name.set("Discovr SDK")

@@ -124,6 +124,7 @@ class ItemOverloadsTest {
             title = "Breaking Bad",
             posterPath = emptyMap(),
             backdropPath = emptyMap(),
+            runtime = 47,
             season = 2,
             episode = 5,
             createdAt = at,
