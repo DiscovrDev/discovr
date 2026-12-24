@@ -62,11 +62,13 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      # Do not pass `registry-url` here: actions/setup-node writes an empty
+      # `_authToken=${NODE_AUTH_TOKEN}` entry into ~/.npmrc, which causes npm
+      # 11.5.1+ to skip OIDC Trusted Publishing and fail with E404.
       - name: Set up Node.js 22
         uses: actions/setup-node@v4
         with:
           node-version: "22"
-          registry-url: "https://registry.npmjs.org"
 
       # Trusted publishing (OIDC) needs npm 11.5.1 or newer.
       - name: Update npm
