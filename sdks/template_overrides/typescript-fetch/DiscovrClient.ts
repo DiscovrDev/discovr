@@ -59,6 +59,7 @@ import _DiscovrAuth, {
 	type AuthConfig,
 	type AuthState,
 	type AuthStateCallback,
+	type AuthStorage,
 	type DeviceCodeOptions,
 	type DeviceCodeResult,
 	type SessionState,
@@ -66,9 +67,18 @@ import _DiscovrAuth, {
 	type SignInResult,
 	type SignOutReason,
 	type Unsubscribe,
+	type WebAuthOptions,
 } from "./auth";
 
-export type { AuthState, DeviceCodeOptions, DeviceCodeResult, SessionState, SignOutReason };
+export type {
+	AuthState,
+	AuthStorage,
+	DeviceCodeOptions,
+	DeviceCodeResult,
+	SessionState,
+	SignOutReason,
+	WebAuthOptions,
+};
 export type { PlaybackProgressInput, PlaybackTime, TrackPlaybackOptions } from "./PlaybackTracker";
 export { PlaybackTracker } from "./PlaybackTracker";
 
@@ -173,11 +183,24 @@ export class DiscovrClient extends _DiscovrClientBase {
 	}
 
 	/**
-	 * Redirect the current page to the auth flow. Call
-	 * `handleRedirectResult()` on the return page.
+	 * Start the web authorization code flow with PKCE.
+	 *
+	 * By default navigates the current page to Discovr sign-in (call
+	 * `handleRedirectResult()` on the return page). In native/desktop shells
+	 * (Capacitor, Tauri, Electron), pass `{ openUrl }` to launch the system
+	 * browser and complete the callback with `handleRedirectUri(callbackUri)`.
 	 */
-	signInWithWebAuth(redirectURL: string): Promise<void> {
-		return this._auth.signInWithWebAuth(redirectURL);
+	signInWithWebAuth(redirectURL: string, options?: WebAuthOptions): Promise<void> {
+		return this._auth.signInWithWebAuth(redirectURL, options);
+	}
+
+	/**
+	 * Complete a redirect sign-in started with `signInWithWebAuth()` from an
+	 * explicit callback URI (such as a native custom scheme or desktop loopback
+	 * URL). Resolves to `null` when the URI is not a matching sign-in return.
+	 */
+	handleRedirectUri(callbackUri: string): Promise<SignInResult | null> {
+		return this._auth.handleRedirectUri(callbackUri);
 	}
 
 	/**

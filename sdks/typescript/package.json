@@ -1,6 +1,6 @@
 {
   "name": "discovr",
-  "version": "1.0.0-alpha.3",
+  "version": "1.0.0-alpha.4",
   "description": "TypeScript SDK for the Discovr API",
   "author": "Discovr",
   "homepage": "https://docs.discovr.media",

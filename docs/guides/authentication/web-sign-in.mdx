@@ -40,7 +40,7 @@ User sees a login popup (or redirects to login), enters credentials, and returns
 
 ## Code example
 
-`signInWithWebAuth()` doesn't take the same arguments on every platform — TypeScript takes a single redirect URL, Kotlin also takes a callback that launches that URL (Custom Tabs, `Intent.ACTION_VIEW`), and Swift also takes a presentation anchor and is `async throws`. The examples below show each language's actual call shape, not an idealized shared one.
+`signInWithWebAuth()` doesn't take the same arguments on every platform — TypeScript takes a redirect URL and an optional `{ openUrl }` launcher for native/desktop shells, Kotlin also takes a callback that launches that URL (Custom Tabs, `Intent.ACTION_VIEW`), and Swift also takes a presentation anchor and is `async throws`. The examples below show each language's actual call shape, not an idealized shared one.
 
 {/* sample: authentication-web-sign-in-code-example */}
 
@@ -162,6 +162,26 @@ async function finishSignIn() {
 	away, so your callback URL must be on the **same origin** as the page that called
 	`signInWithWebAuth()` and `localStorage` must be enabled.
 </Note>
+
+### Native mobile and desktop shells (Capacitor / Tauri / Electron)
+
+If your TypeScript app runs inside a native wrapper (Capacitor on iOS/Android, or Tauri/Electron on desktop), pass an `openUrl` launcher to `signInWithWebAuth()` so the OS system browser handles sign-in instead of navigating your WebView, then hand the returning callback URI to `handleRedirectUri()`. Pass a custom `storage` adapter to store credentials in the OS Keychain / Keystore / Keyring instead of `localStorage`:
+
+```typescript TypeScript
+import { DiscovrClient } from "discovr";
+
+const client = new DiscovrClient("your-client-id", {
+	storage: nativeKeychainStorage, // optional; defaults to localStorage
+});
+
+// 1. Open Discovr sign-in in the system browser (Capacitor Browser / Tauri shell)
+await client.signInWithWebAuth("com.example.app://auth/callback", {
+	openUrl: (url) => openSystemBrowser(url),
+});
+
+// 2. When the OS delivers the custom-scheme or loopback callback URI:
+const result = await client.handleRedirectUri(callbackUri);
+```
 
 ## How it works
 
@@ -325,7 +345,7 @@ func handleSignInWithErrorHandling(client: DiscovrClient, presentationAnchor: AS
 - **User cancels:** User closes the popup/sheet or presses Cancel. You get an `AuthCancelledError` (Swift: `AuthError.cancelled`), usually best answered with silence.
 - **Account on closed-alpha waitlist:** You get an `AccessNotGrantedError` (Swift: `AuthError.accessNotGranted`). Tell the user their account isn't active yet and offer a button to try another account.
 - **Updated Terms required:** You get a `LegalAcceptanceRequiredError` (Swift: `AuthError.legalAcceptanceRequired`). Direct the user to [discovr.media](https://discovr.media) to review and accept the latest Terms, then let them retry sign-in.
-- **State mismatch / unrelated redirect:** `handleRedirectResult()` returns `null` in TypeScript and `handleRedirectUri()` returns `false` in Kotlin (neither throws) — ignore it safely.
+- **State mismatch / unrelated redirect:** `handleRedirectResult()` and `handleRedirectUri()` return `null` in TypeScript, and `handleRedirectUri()` returns `false` in Kotlin (neither throws) — ignore it safely.
 - **Network error:** No internet or timeout. Show a retry button.
 
 <Warning>

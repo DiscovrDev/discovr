@@ -1,16 +1,16 @@
 ---
 title: "signInWithWebAuth()"
-description: "Sign in with a redirect flow (web and mobile)"
+description: "Sign in with a redirect flow (web, mobile, and desktop)"
 ---
 
-Redirects the current page to the authentication server. The user signs in and is redirected back to your callback URL with a one-time code (authorization code flow with PKCE). Call handleRedirectResult() on the return page to redeem it and complete sign-in.
+Starts the authorization code flow with PKCE. On web, redirects the current page to the authentication server (call handleRedirectResult() on the return page). In native/desktop TypeScript shells (Capacitor, Tauri, Electron), pass &#123; openUrl &#125; to launch the system browser without navigating the WebView and complete the callback with handleRedirectUri(callbackUri).
 
 ## Signature
 
 <CodeGroup>
 
 ```typescript TypeScript
-signInWithWebAuth(redirectURL: string): Promise<void>
+signInWithWebAuth(redirectURL: string, options?: WebAuthOptions): Promise<void>
 ```
 
 ```kotlin Kotlin
@@ -25,9 +25,10 @@ func signInWithWebAuth(redirectUri: String, presentationAnchor: ASPresentationAn
 
 ## Parameters
 
-| Name        | Type     | Required | Description                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| ----------- | -------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| redirectURL | `string` | Yes      | A callback URL registered for this client ID in the Discovr dashboard. Must be an exact match (query strings are ignored, trailing slashes are not significant). Use an `https://` URL for web apps, a reverse-DNS scheme you own for native apps (`com.example.app://auth/callback` — a dot is required, and no website is needed), or `http://127.0.0.1/callback` for desktop apps, where the port is matched as a wildcard. |
+| Name        | Type             | Required | Description                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ----------- | ---------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| redirectURL | `string`         | Yes      | A callback URL registered for this client ID in the Discovr dashboard. Must be an exact match (query strings are ignored, trailing slashes are not significant). Use an `https://` URL for web apps, a reverse-DNS scheme you own for native apps (`com.example.app://auth/callback` — a dot is required, and no website is needed), or `http://127.0.0.1/callback` for desktop apps, where the port is matched as a wildcard. |
+| options     | `WebAuthOptions` | No       | TypeScript only. Optional `&#123; openUrl &#125;` launcher for native/desktop shells so the system browser handles sign-in instead of navigating `window.location`.                                                                                                                                                                                                                                                            |
 
 ## Returns
 

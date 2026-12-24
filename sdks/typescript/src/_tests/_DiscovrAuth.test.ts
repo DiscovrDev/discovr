@@ -324,10 +324,24 @@ describe("_DiscovrAuth signOut session-state emission", () => {
 function installBrowser() {
 	const store = new Map<string, string>();
 	const listeners = new Set<(event: MessageEvent) => void>();
+	const storageListeners = new Set<(event: StorageEvent) => void>();
+	const popupHrefWaiters = new Set<() => void>();
+	let popupHref = "";
 	const popup = {
 		closed: false,
 		close: jest.fn(() => (popup.closed = true)),
-		location: { href: "" },
+		location: {
+			get href() {
+				return popupHref;
+			},
+			set href(value: string) {
+				popupHref = value;
+				if (value !== "") {
+					for (const notify of popupHrefWaiters) notify();
+					popupHrefWaiters.clear();
+				}
+			},
+		},
 	};
 	const replaceState = jest.fn();
 	const win = {
@@ -338,11 +352,13 @@ function installBrowser() {
 		},
 		history: { state: null, replaceState },
 		open: jest.fn((): typeof popup | null => popup),
-		addEventListener: (type: string, fn: (event: MessageEvent) => void) => {
-			if (type === "message") listeners.add(fn);
+		addEventListener: (type: string, fn: (...args: unknown[]) => void) => {
+			if (type === "message") listeners.add(fn as (event: MessageEvent) => void);
+			if (type === "storage") storageListeners.add(fn as (event: StorageEvent) => void);
 		},
-		removeEventListener: (type: string, fn: (event: MessageEvent) => void) => {
-			if (type === "message") listeners.delete(fn);
+		removeEventListener: (type: string, fn: (...args: unknown[]) => void) => {
+			if (type === "message") listeners.delete(fn as (event: MessageEvent) => void);
+			if (type === "storage") storageListeners.delete(fn as (event: StorageEvent) => void);
 		},
 	};
 	(globalThis as unknown as Record<string, unknown>).localStorage = {
@@ -360,8 +376,24 @@ function installBrowser() {
 		message: (data: unknown, source: unknown = popup) =>
 			listeners.forEach((fn) => fn({ data, source } as unknown as MessageEvent)),
 		listenerCount: () => listeners.size,
+		storageListenerCount: () => storageListeners.size,
+		waitForPopupHref: (timeoutMs = 2000) => {
+			if (popupHref !== "") return Promise.resolve();
+			return new Promise<void>((resolve, reject) => {
+				const timer = setTimeout(() => {
+					popupHrefWaiters.delete(onHref);
+					reject(new Error("Timed out waiting for popup.location.href to be set"));
+				}, timeoutMs);
+				const onHref = () => {
+					clearTimeout(timer);
+					resolve();
+				};
+				popupHrefWaiters.add(onHref);
+			});
+		},
 		restore: () => {
 			popup.closed = true;
+			popupHrefWaiters.clear();
 			delete (globalThis as unknown as Record<string, unknown>).localStorage;
 			delete (globalThis as unknown as Record<string, unknown>).window;
 		},
@@ -528,16 +560,163 @@ describe("_DiscovrAuth web sign-in (authorization code with PKCE)", () => {
 			await expect(auth.handleRedirectResult()).resolves.toBeNull();
 			expect(auth.isSignedIn()).toBe(false);
 		});
+
+		it("supports custom openUrl launcher and handleRedirectUri for native/desktop callbacks", async () => {
+			const launched: string[] = [];
+			const auth = new _DiscovrAuth("my-client-id");
+
+			await auth.signInWithWebAuth("media.discovr.app://auth/callback", {
+				openUrl: (url) => {
+					launched.push(url);
+				},
+			});
+
+			expect(launched).toHaveLength(1);
+			// Does not navigate the WebView when a custom launcher is provided.
+			expect(browser.win.location.href).toBe("https://app.example.com/start");
+			const sent = new URL(launched[0]);
+			const state = sent.searchParams.get("state")!;
+			expect(sent.searchParams.get("redirectURL")).toBe("media.discovr.app://auth/callback");
+
+			// Malformed or unrelated callbacks return null and preserve the active request.
+			await expect(auth.handleRedirectUri("not-a-valid-url")).resolves.toBeNull();
+			await expect(
+				auth.handleRedirectUri("media.discovr.app://auth/callback?code=wrong&state=other"),
+			).resolves.toBeNull();
+
+			fetchMock.mockResolvedValueOnce(
+				jsonResponse({ refreshToken: "rt_native_ok", publicId: "pub_native", expiresAt: 9999999 }),
+			);
+			const result = await auth.handleRedirectUri(
+				`media.discovr.app://auth/callback?code=native-code&state=${state}`,
+			);
+			expect(result).toEqual({
+				refreshToken: "rt_native_ok",
+				publicId: "pub_native",
+				expiresAt: 9999999,
+			});
+			expect(auth.isSignedIn()).toBe(true);
+		});
+
+		it("persists credentials and PKCE state into a custom AuthStorage instead of localStorage", async () => {
+			const customBacking = new Map<string, string>();
+			const customStorage = {
+				getItem: (k: string) => customBacking.get(k) ?? null,
+				setItem: (k: string, v: string) => {
+					customBacking.set(k, v);
+				},
+				removeItem: (k: string) => {
+					customBacking.delete(k);
+				},
+			};
+
+			let launchedUrl = "";
+			const auth = new _DiscovrAuth("my-client-id", { storage: customStorage });
+			await auth.signInWithWebAuth("http://127.0.0.1:43210/auth/callback", {
+				openUrl: (url) => {
+					launchedUrl = url;
+				},
+			});
+
+			const state = new URL(launchedUrl).searchParams.get("state")!;
+			expect(customBacking.has("discovr_auth_request")).toBe(true);
+			expect(browser.store.has("discovr_auth_request")).toBe(false);
+
+			fetchMock.mockResolvedValueOnce(
+				jsonResponse({ refreshToken: "rt_custom_store", publicId: "pub_c", expiresAt: 8888888 }),
+			);
+			await auth.handleRedirectUri(
+				`http://127.0.0.1:43210/auth/callback?code=loopback-code&state=${state}`,
+			);
+
+			expect(customBacking.has("discovr_session")).toBe(true);
+			expect(customBacking.has("discovr_device_id")).toBe(true);
+			expect(browser.store.has("discovr_session")).toBe(false);
+
+			// A fresh instance pointed at the same custom storage restores the credential.
+			const restored = new _DiscovrAuth("my-client-id", { storage: customStorage });
+			expect(restored.isSignedIn()).toBe(true);
+			// Custom storage does not attach a browser window "storage" listener.
+			expect(browser.storageListenerCount()).toBe(0);
+			auth.close();
+			restored.close();
+		});
+
+		it("supports openUrl without a browser window and maps error params in handleRedirectUri", async () => {
+			browser.restore();
+			const launched: string[] = [];
+			const auth = new _DiscovrAuth("my-client-id");
+
+			await auth.signInWithWebAuth("media.discovr.app://auth/callback", {
+				openUrl: (url) => {
+					launched.push(url);
+				},
+			});
+			expect(launched).toHaveLength(1);
+			const state = new URL(launched[0]).searchParams.get("state")!;
+
+			await expect(
+				auth.handleRedirectUri(
+					`media.discovr.app://auth/callback?error=authorization-cancelled&state=${state}`,
+				),
+			).rejects.toBeInstanceOf(AuthCancelledError);
+			auth.close();
+		});
+
+		it("prefers in-memory pendingAuthRequest over a stale stored request when setItem fails", async () => {
+			const backing = new Map<string, string>([
+				[
+					"discovr_auth_request",
+					JSON.stringify({ state: "stale-state", verifier: "stale-verifier" }),
+				],
+			]);
+			const throwingWriteStorage = {
+				getItem: (k: string) => backing.get(k) ?? null,
+				setItem: () => {
+					throw new Error("QuotaExceededError");
+				},
+				removeItem: (k: string) => {
+					backing.delete(k);
+				},
+			};
+
+			let launchedUrl = "";
+			const auth = new _DiscovrAuth("my-client-id", { storage: throwingWriteStorage });
+			await auth.signInWithWebAuth("media.discovr.app://auth/callback", {
+				openUrl: (url) => {
+					launchedUrl = url;
+				},
+			});
+			const freshState = new URL(launchedUrl).searchParams.get("state")!;
+			expect(freshState).not.toBe("stale-state");
+
+			fetchMock.mockResolvedValueOnce(
+				jsonResponse({ refreshToken: "rt_mem_fallback", publicId: "pub_m", expiresAt: 7777777 }),
+			);
+			const result = await auth.handleRedirectUri(
+				`media.discovr.app://auth/callback?code=fresh-code&state=${freshState}`,
+			);
+			expect(result?.refreshToken).toBe("rt_mem_fallback");
+			auth.close();
+		});
 	});
 
 	describe("popup flow", () => {
 		const authorizeUrl = () => new URL(browser.popup.location.href);
 		/** The SDK points the window at the authorize URL once the (async) hash is done. */
-		const popupReady = async () => {
-			for (let i = 0; i < 200 && browser.popup.location.href === ""; i += 1) {
-				await new Promise((r) => setImmediate(r));
-			}
-		};
+		const popupReady = () => browser.waitForPopupHref();
+
+		it("cancels an active popup flow cleanly when close() is called", async () => {
+			const auth = new _DiscovrAuth("my-client-id");
+			const pending = auth.signInWithPopup();
+			await popupReady();
+			expect(browser.listenerCount()).toBe(1);
+
+			auth.close();
+			await expect(pending).rejects.toBeInstanceOf(AuthCancelledError);
+			expect(browser.listenerCount()).toBe(0);
+			expect(browser.popup.close).toHaveBeenCalled();
+		});
 
 		it("opens the window before awaiting anything, so the browser treats it as the click's", async () => {
 			const auth = new _DiscovrAuth("my-client-id");

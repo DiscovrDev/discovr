@@ -10,10 +10,12 @@ export type {
   MediaIdOrItem,
   PageIdOrTile,
   AuthState,
+  AuthStorage,
   DeviceCodeOptions,
   DeviceCodeResult,
   SessionState,
   SignOutReason,
+  WebAuthOptions,
 } from './DiscovrClient';
 export { PlaybackTracker } from './PlaybackTracker';
 export type {

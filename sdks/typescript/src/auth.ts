@@ -46,11 +46,40 @@ import {
 } from "./errors";
 import { _RequestLoopGuard, type LoopGuardConfig } from "./_RequestLoopGuard";
 
+/**
+ * Key-value store for persisted Discovr credentials and device state.
+ *
+ * Matches the standard Web `Storage` subset (`localStorage` / `sessionStorage`)
+ * so browser apps work with zero setup while native shells (Capacitor Keychain /
+ * Android Keystore, Tauri OS Keyring) can pass a pre-hydrated secure adapter.
+ */
+export interface AuthStorage {
+	getItem(key: string): string | null;
+	setItem(key: string, value: string): void;
+	removeItem(key: string): void;
+}
+
+export interface WebAuthOptions {
+	/**
+	 * Custom URL launcher for native/desktop shells (for example, Capacitor
+	 * `@capacitor/browser` or Tauri's system browser + loopback listener).
+	 * When provided, the SDK does not navigate `window.location`; pass the
+	 * returning callback URI into {@link DiscovrClient.handleRedirectUri}.
+	 */
+	openUrl?: (url: string) => void | Promise<void>;
+}
+
 export interface AuthConfig {
 	/** Base URL for the API. Defaults to https://api.discovr.media. */
 	basePath?: string;
 	/** Storage key prefix for persisted tokens. Defaults to "discovr_". */
 	storagePrefix?: string;
+	/**
+	 * Custom token/device storage backend. Defaults to `localStorage` when
+	 * available. Native/desktop shells should supply a secure Keychain /
+	 * Keystore / Keyring-backed adapter.
+	 */
+	storage?: AuthStorage;
 	/** Enable verbose console logging. */
 	debug?: boolean;
 	/**
@@ -287,8 +316,11 @@ export class _DiscovrAuth {
 	private readonly clientID: string;
 	private readonly basePath: string;
 	private readonly storagePrefix: string;
+	private readonly customStorage?: AuthStorage;
 	/** The result of this page load's redirect return, once handled. */
 	private redirectReturn: Promise<SignInResult | null> | null = null;
+	/** In-memory copy of the active redirect PKCE request (for native/loopback shells without `localStorage`). */
+	private pendingAuthRequest: { state: string; verifier: string } | null = null;
 	private readonly debug: boolean;
 	private readonly demoMode: boolean;
 	private readonly demoSessionTtlMs: number;
@@ -323,6 +355,7 @@ export class _DiscovrAuth {
 	/** Monotonic epoch bumped on profile/session resets so superseded mints never apply. */
 	private sessionEpoch = 0;
 	private activeDeviceCodePoll: (() => void) | null = null;
+	private activePopupCleanup: (() => void) | null = null;
 	/** Stand-in for the stored device id when storage is unavailable; see {@link deviceIdField}. */
 	private memoryDeviceId: string | null = null;
 
@@ -330,6 +363,7 @@ export class _DiscovrAuth {
 		this.clientID = clientID;
 		this.basePath = config.basePath ?? "https://api.discovr.media";
 		this.storagePrefix = config.storagePrefix ?? "discovr_";
+		this.customStorage = config.storage;
 		this.debug = config.debug ?? false;
 		this.demoMode = config.demoMode ?? false;
 		this.demoSessionTtlMs = config.demoSessionTtlMs ?? DEFAULT_DEMO_SESSION_TTL_MS;
@@ -720,6 +754,14 @@ export class _DiscovrAuth {
 			popup.close();
 			throw error;
 		}
+		if (typeof window === "undefined") {
+			try {
+				popup.close();
+			} catch {
+				/* ignore */
+			}
+			throw new Error("signInWithPopup requires a browser environment.");
+		}
 		const state = generateState();
 		// openerOrigin is passed along to Discovr's sign-in page so it can use it as
 		// the postMessage targetOrigin rather than broadcasting to "*".
@@ -728,16 +770,35 @@ export class _DiscovrAuth {
 			`&openerOrigin=${encodeURIComponent(window.location.origin)}`,
 		);
 
+		this.activePopupCleanup?.();
 		return new Promise((resolve, reject) => {
+			let settled = false;
+			let closeCheck: ReturnType<typeof setInterval> | undefined;
+
 			// Declare cleanup first so handler can reference it without a forward-reference.
 			const cleanup = () => {
-				window.removeEventListener("message", handler);
-				clearInterval(closeCheck);
+				if (closeCheck !== undefined) {
+					clearInterval(closeCheck);
+					closeCheck = undefined;
+				}
+				if (typeof window !== "undefined") {
+					window.removeEventListener("message", handler);
+				}
 				try {
 					popup.close();
 				} catch {
 					/* ignore */
 				}
+				if (this.activePopupCleanup === cancelPopup) {
+					this.activePopupCleanup = null;
+				}
+			};
+
+			const cancelPopup = () => {
+				if (settled) return;
+				settled = true;
+				cleanup();
+				reject(new AuthCancelledError());
 			};
 
 			const handler = (event: MessageEvent) => {
@@ -745,9 +806,10 @@ export class _DiscovrAuth {
 				// since: it is redirected to Discovr's sign-in page, so the origin
 				// cannot be checked against basePath. The unguessable `state` below is
 				// the second lock, and the code is useless without the verifier anyway.
-				if (event.source !== popup) return;
+				if (settled || event.source !== popup) return;
 				const data = event.data as Record<string, unknown> | undefined;
 				if (!data || data.state !== state) return;
+				settled = true;
 				cleanup();
 				if (typeof data.error === "string") {
 					reject(mapApiErrorCode(data.error));
@@ -760,39 +822,75 @@ export class _DiscovrAuth {
 				this.redeemAuthCode(data.code, pkce.verifier).then(resolve, reject);
 			};
 
-			const closeCheck = setInterval(() => {
+			closeCheck = setInterval(() => {
 				if (popup.closed) {
-					cleanup();
-					reject(new AuthCancelledError());
+					cancelPopup();
 				}
 			}, 1000);
 
+			this.activePopupCleanup = cancelPopup;
 			window.addEventListener("message", handler);
 		});
 	}
 
 	/**
-	 * Sign in using a web redirect flow — constructs the authorize URL and
-	 * navigates the current window to it. Call {@link handleRedirectResult} on
-	 * the return page to complete sign-in.
+	 * Sign in using a web redirect flow — constructs the authorize URL and either
+	 * navigates the current window to it (web) or hands it to `options.openUrl`
+	 * (Capacitor / Tauri / custom browser shells). Call {@link handleRedirectResult}
+	 * on a browser return page, or {@link handleRedirectUri} when a native shell
+	 * delivers the callback URI.
 	 *
-	 * Async because the PKCE challenge is a hash; `await` it (or ignore the promise,
-	 * the page is about to be replaced) before relying on the navigation.
+	 * Async because the PKCE challenge is a hash; `await` it before relying on the
+	 * navigation or custom launcher.
 	 */
-	public async signInWithWebAuth(redirectURL: string): Promise<void> {
-		if (typeof window === "undefined") {
+	public async signInWithWebAuth(redirectURL: string, options?: WebAuthOptions): Promise<void> {
+		const openUrl = options?.openUrl;
+		if (!openUrl && typeof window === "undefined") {
 			throw new Error("signInWithWebAuth requires a browser environment.");
 		}
 		const pkce = await createPkcePair();
 		const state = generateState();
+		const request = { state, verifier: pkce.verifier };
 		// Survives the navigation away and back. The verifier is the secret, and
-		// storing it here (same origin as the page that needs it) is the whole point
-		// of PKCE for a flow that leaves the page: it is never in a URL.
-		this.storeAuthRequest({ state, verifier: pkce.verifier });
-		window.location.href = this.authorizeUrl(
+		// storing it here (never in a URL) is the whole point of PKCE.
+		this.pendingAuthRequest = request;
+		if (openUrl) {
+			try {
+				this.storeAuthRequest(request);
+			} catch {
+				// Custom launcher keeps the same JS instance alive (e.g. Capacitor /
+				// Tauri); `pendingAuthRequest` holds the PKCE verifier in memory.
+			}
+		} else {
+			this.storeAuthRequest(request);
+		}
+		const url = this.authorizeUrl(
 			{ state, challenge: pkce.challenge },
 			`&redirectURL=${encodeURIComponent(redirectURL)}`,
 		);
+		if (openUrl) {
+			await openUrl(url);
+		} else {
+			window.location.href = url;
+		}
+	}
+
+	/**
+	 * Complete a redirect sign-in from an explicit callback URI (for native/desktop
+	 * shells delivering a custom scheme like `media.discovr.app://auth/callback?...`
+	 * or a loopback callback like `http://127.0.0.1:54321/auth/callback?...`).
+	 *
+	 * Claims the callback only if its `state` matches the request started by this
+	 * SDK; unrelated links resolve to `null` without touching stored state.
+	 */
+	public handleRedirectUri(callbackUri: string): Promise<SignInResult | null> {
+		let params: URLSearchParams;
+		try {
+			params = new URL(callbackUri).searchParams;
+		} catch {
+			return Promise.resolve(null);
+		}
+		return this.completeRedirectParams(params, false) ?? Promise.resolve(null);
 	}
 
 	/**
@@ -822,21 +920,33 @@ export class _DiscovrAuth {
 			return Promise.resolve(null);
 		}
 		const params = new URLSearchParams(window.location.search);
+		const result = this.completeRedirectParams(params, true);
+		if (result === null) return Promise.resolve(null);
+		this.redirectReturn = result;
+		return this.redirectReturn;
+	}
+
+	private completeRedirectParams(
+		params: URLSearchParams,
+		clearBrowserUrl: boolean,
+	): Promise<SignInResult | null> | null {
 		const code = params.get("code");
 		const state = params.get("state");
 		const error = params.get("error");
-		if (!state || (!code && !error)) return Promise.resolve(null);
+		if (!state || (!code && !error)) return clearBrowserUrl ? null : Promise.resolve(null);
 
-		const stored = this.peekAuthRequest();
-		if (!stored || stored.state !== state) return Promise.resolve(null);
+		const stored =
+			this.pendingAuthRequest?.state === state ? this.pendingAuthRequest : this.peekAuthRequest();
+		if (!stored || stored.state !== state) return clearBrowserUrl ? null : Promise.resolve(null);
 		// Ours: single-use from here, whatever happens next.
 		this.forgetAuthRequest();
-		this.clearAuthParamsFromUrl();
+		if (clearBrowserUrl) {
+			this.clearAuthParamsFromUrl();
+		}
 
-		this.redirectReturn = error
+		return error
 			? Promise.reject(mapApiErrorCode(error))
 			: this.redeemAuthCode(code as string, stored.verifier);
-		return this.redirectReturn;
 	}
 
 	/** The `/auth/web/authorize` URL for one sign-in attempt. */
@@ -885,13 +995,20 @@ export class _DiscovrAuth {
 	 * lifetime only, which is the old behaviour: every sign-in is a new device.
 	 * Returned as a body fragment so a runtime with no secure random simply omits it.
 	 */
+	private getStorage(): AuthStorage | null {
+		if (this.customStorage) return this.customStorage;
+		return typeof localStorage !== "undefined" ? localStorage : null;
+	}
+
 	private deviceIdField(): { deviceId?: string } {
 		const key = `${this.storagePrefix}device_id`;
 		try {
-			const stored = localStorage.getItem(key);
+			const storage = this.getStorage();
+			if (!storage) throw new Error("storage unavailable");
+			const stored = storage.getItem(key);
 			if (stored && DEVICE_ID.test(stored)) return { deviceId: stored };
 			const created = generateDeviceId();
-			localStorage.setItem(key, created);
+			storage.setItem(key, created);
 			return { deviceId: created };
 		} catch {
 			try {
@@ -907,16 +1024,20 @@ export class _DiscovrAuth {
 
 	private storeAuthRequest(request: { state: string; verifier: string }): void {
 		try {
-			localStorage.setItem(this.authRequestKey, JSON.stringify(request));
+			const storage = this.getStorage();
+			if (!storage) throw new Error("storage unavailable");
+			storage.setItem(this.authRequestKey, JSON.stringify(request));
 		} catch {
-			throw new Error("Redirect sign-in needs localStorage, which is unavailable here.");
+			throw new Error("Redirect sign-in needs storage, which is unavailable here.");
 		}
 	}
 
 	/** The request this page started, if there is one. */
 	private peekAuthRequest(): { state: string; verifier: string } | null {
 		try {
-			const raw = localStorage.getItem(this.authRequestKey);
+			const storage = this.getStorage();
+			if (!storage) return null;
+			const raw = storage.getItem(this.authRequestKey);
 			const parsed = raw ? (JSON.parse(raw) as Record<string, unknown>) : null;
 			return typeof parsed?.state === "string" && typeof parsed.verifier === "string"
 				? { state: parsed.state, verifier: parsed.verifier }
@@ -927,8 +1048,9 @@ export class _DiscovrAuth {
 	}
 
 	private forgetAuthRequest(): void {
+		this.pendingAuthRequest = null;
 		try {
-			localStorage.removeItem(this.authRequestKey);
+			this.getStorage()?.removeItem(this.authRequestKey);
 		} catch {
 			/* nothing stored that we could remove */
 		}
@@ -1495,6 +1617,7 @@ export class _DiscovrAuth {
 	 * writes.
 	 */
 	private watchStorage(): void {
+		if (this.customStorage) return;
 		if (typeof window === "undefined" || typeof window.addEventListener !== "function") return;
 
 		this.storageListener = (event: StorageEvent) => {
@@ -1533,6 +1656,8 @@ export class _DiscovrAuth {
 	public close(): void {
 		this.activeDeviceCodePoll?.();
 		this.activeDeviceCodePoll = null;
+		this.activePopupCleanup?.();
+		this.activePopupCleanup = null;
 		if (this.storageListener && typeof window !== "undefined") {
 			window.removeEventListener("storage", this.storageListener);
 		}
@@ -1543,10 +1668,16 @@ export class _DiscovrAuth {
 	}
 
 	private restore(): void {
-		if (typeof localStorage === "undefined") return;
+		const storage = this.getStorage();
+		if (!storage) return;
 
 		let stored: Partial<PersistedSession> = {};
-		const raw = localStorage.getItem(`${this.storagePrefix}session`);
+		let raw: string | null = null;
+		try {
+			raw = storage.getItem(`${this.storagePrefix}session`);
+		} catch {
+			return;
+		}
 		if (raw) {
 			try {
 				stored = JSON.parse(raw) as Partial<PersistedSession>;
@@ -1601,27 +1732,36 @@ export class _DiscovrAuth {
 	 * One key means other tabs only ever observe a complete session.
 	 */
 	private persist(): void {
-		if (typeof localStorage === "undefined") return;
+		const storage = this.getStorage();
+		if (!storage) return;
 		const key = `${this.storagePrefix}session`;
 		if (!this.refreshToken && !this.sessionToken && !this.activeProfileId) {
-			localStorage.removeItem(key);
+			try {
+				storage.removeItem(key);
+			} catch {
+				/* storage unavailable or read-only */
+			}
 			return;
 		}
 		// Without `rememberProfile` only the credential is stored. The profile
 		// fields are written as null rather than left out so a profile stored by
 		// an earlier build, or earlier setting, is cleared on the next write.
 		const remember = this.rememberProfile;
-		localStorage.setItem(
-			key,
-			JSON.stringify({
-				refreshToken: this.refreshToken,
-				sessionToken: remember ? this.sessionToken : null,
-				sessionExpiresAt: remember ? this.sessionExpiresAt : null,
-				activeProfileId: remember ? this.activeProfileId : null,
-				snapshotId: remember ? this.snapshotId : null,
-				demo: this.demoSession,
-			}),
-		);
+		try {
+			storage.setItem(
+				key,
+				JSON.stringify({
+					refreshToken: this.refreshToken,
+					sessionToken: remember ? this.sessionToken : null,
+					sessionExpiresAt: remember ? this.sessionExpiresAt : null,
+					activeProfileId: remember ? this.activeProfileId : null,
+					snapshotId: remember ? this.snapshotId : null,
+					demo: this.demoSession,
+				}),
+			);
+		} catch {
+			/* quota exceeded or read-only storage; session stays live in memory */
+		}
 	}
 
 	private authState(): AuthState {

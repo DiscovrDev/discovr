@@ -119,14 +119,14 @@ console.log("Signed in; expires at:", new Date(result.expiresAt * 1000).toISOStr
 		id: "signInWithWebAuth",
 		authCategory: "sign-in-flows",
 		signature: {
-			typescript: "signInWithWebAuth(redirectURL: string): Promise<void>",
+			typescript: "signInWithWebAuth(redirectURL: string, options?: WebAuthOptions): Promise<void>",
 			kotlin: "fun signInWithWebAuth(redirectUri: String, launchUrl: (String) -> Unit)",
 			swift:
 				"func signInWithWebAuth(redirectUri: String, presentationAnchor: ASPresentationAnchor) async throws",
 		},
-		summary: "Sign in with a redirect flow (web and mobile)",
+		summary: "Sign in with a redirect flow (web, mobile, and desktop)",
 		description:
-			"Redirects the current page to the authentication server. The user signs in and is redirected back to your callback URL with a one-time code (authorization code flow with PKCE). Call handleRedirectResult() on the return page to redeem it and complete sign-in.",
+			"Starts the authorization code flow with PKCE. On web, redirects the current page to the authentication server (call handleRedirectResult() on the return page). In native/desktop TypeScript shells (Capacitor, Tauri, Electron), pass { openUrl } to launch the system browser without navigating the WebView and complete the callback with handleRedirectUri(callbackUri).",
 		params: [
 			{
 				name: "redirectURL",
@@ -134,6 +134,13 @@ console.log("Signed in; expires at:", new Date(result.expiresAt * 1000).toISOStr
 				required: true,
 				description:
 					"A callback URL registered for this client ID in the Discovr dashboard. Must be an exact match (query strings are ignored, trailing slashes are not significant). Use an `https://` URL for web apps, a reverse-DNS scheme you own for native apps (`com.example.app://auth/callback` — a dot is required, and no website is needed), or `http://127.0.0.1/callback` for desktop apps, where the port is matched as a wildcard.",
+			},
+			{
+				name: "options",
+				type: "WebAuthOptions",
+				required: false,
+				description:
+					"TypeScript only. Optional `{ openUrl }` launcher for native/desktop shells so the system browser handles sign-in instead of navigating `window.location`.",
 			},
 		],
 		returns: {
@@ -224,28 +231,40 @@ for await state in await client.authStateStream {
 		id: "handleRedirectResult",
 		authCategory: "sign-in-flows",
 		signature: {
-			typescript: "handleRedirectResult(): Promise<SignInResult | null>",
+			typescript:
+				"handleRedirectResult(): Promise<SignInResult | null>\nhandleRedirectUri(callbackUri: string): Promise<SignInResult | null>",
 			kotlin: "suspend fun handleRedirectUri(uri: String): Boolean",
 			swift: null,
 		},
 		summary: "Complete a redirect flow sign-in",
 		description:
-			"Completes a sign-in started with signInWithWebAuth(). Call it on the page or deep-link handler the user lands on: it redeems the one-time authorization code in the URL for the refresh token (using the PKCE verifier the SDK kept), stores it, and removes the parameters from the address bar. It claims only a return whose state is the one this SDK stored, so another provider's callback, or a link someone crafted, is left alone and reported as not a sign-in return. Throws AuthCancelledError if the user cancelled. Swift needs no equivalent — its signInWithWebAuth() presents the flow natively and returns only once sign-in has finished.",
-		params: [],
+			"Completes a sign-in started with signInWithWebAuth(). On the web, call handleRedirectResult() on the return page; in native or desktop shells (Capacitor, Tauri) delivering a custom-scheme or loopback callback, pass the full callbackUri to handleRedirectUri(callbackUri). It redeems the one-time authorization code for the refresh token (using the PKCE verifier the SDK kept), stores it, and (on web) removes the parameters from the address bar. It claims only a return whose state is the one this SDK stored, so another provider's callback, or a link someone crafted, is left alone and reported as not a sign-in return. Throws AuthCancelledError if the user cancelled. Swift needs no equivalent — its signInWithWebAuth() presents the flow natively and returns only once sign-in has finished.",
+		params: [
+			{
+				name: "callbackUri",
+				type: "string",
+				required: false,
+				description:
+					"Required for handleRedirectUri() (TypeScript native/desktop shells and Kotlin): the full callback URI containing ?code=...&state=.... Omit when using browser handleRedirectResult().",
+			},
+		],
 		returns: {
 			type: "SignInResult | null",
 			description:
-				"An object with refreshToken, publicId, and expiresAt if successful. null if this page load is not a sign-in return.",
+				"An object with refreshToken, publicId, and expiresAt if successful. null if the page load or callback URI is not a sign-in return.",
 		},
 		snippets: {
-			typescript: `// On your callback page after redirect:
+			typescript: `// On a web callback page after redirect:
 const client = new DiscovrClient("your-client-id");
 const result = await client.handleRedirectResult();
 if (result) {
   console.log("Signed in!");
-  // Proceed to profile selection
-} else {
-  console.log("Not a sign-in return");
+}
+
+// Or in a Capacitor / Tauri deep-link or loopback handler:
+const nativeResult = await client.handleRedirectUri(callbackUri);
+if (nativeResult) {
+  console.log("Signed in!");
 }`,
 			kotlin: `// In your deep-link handler:
 val client = DiscovrClient("your-client-id", storage = prefs)
