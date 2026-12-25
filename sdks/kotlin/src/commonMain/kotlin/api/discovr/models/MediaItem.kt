@@ -46,10 +46,10 @@ import kotlinx.serialization.encoding.*
 data class MediaItem (
 
     /* Unique identifier for the media item */
-    @SerialName(value = "id") @Required val id: kotlin.String,
+    @SerialName(value = "id") @Required override val id: kotlin.String,
 
     /* Title of the media item */
-    @SerialName(value = "title") @Required val title: kotlin.String,
+    @SerialName(value = "title") @Required override val title: kotlin.String,
 
     /* Synopsis/summary text for this title. */
     @SerialName(value = "overview") @Required val overview: kotlin.String?,
@@ -85,9 +85,9 @@ data class MediaItem (
     @SerialName(value = "number_of_seasons") val numberOfSeasons: kotlin.Int? = null,
 
     /* This item's `id` with the place it was shown attached.  Prefer it wherever you'd pass this item's `id` onward — opening its detail screen, adding it to a list, scrobbling it. It works exactly like the `id` and sharpens the user's recommendations. Use it for the profile it was returned to; for anything you share, use the `id`.  A bare `id` always works; `ref` is never required.  */
-    @SerialName(value = "ref") val ref: kotlin.String? = null
+    @SerialName(value = "ref") override val ref: kotlin.String? = null
 
-) {
+) : RowItem {
 
     /**
      * Type of media

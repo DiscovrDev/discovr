@@ -37,10 +37,10 @@ import kotlinx.serialization.encoding.*
 data class NavigationItem (
 
     /* Unique identifier for the navigation item */
-    @SerialName(value = "id") @Required val id: kotlin.String,
+    @SerialName(value = "id") @Required override val id: kotlin.String,
 
     /* Title of the navigation item */
-    @SerialName(value = "title") @Required val title: kotlin.String,
+    @SerialName(value = "title") @Required override val title: kotlin.String,
 
     /* ID of the page this navigation item links to */
     @SerialName(value = "page_id") @Required val pageId: kotlin.String,
@@ -52,9 +52,9 @@ data class NavigationItem (
     @SerialName(value = "horizontal_path") val horizontalPath: kotlin.collections.Map<kotlin.String, kotlin.String>? = null,
 
     /* This tile's `page_id` with the place it was shown attached.  Prefer it over `page_id` when opening the page this tile links to. It resolves to the same page and sharpens the user's recommendations. Use it for the profile it was returned to.  A bare `page_id` always works; `ref` is never required.  */
-    @SerialName(value = "ref") val ref: kotlin.String? = null
+    @SerialName(value = "ref") override val ref: kotlin.String? = null
 
-) {
+) : RowItem {
 
 
 }

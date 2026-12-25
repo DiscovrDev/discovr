@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import yaml from "js-yaml";
 
 import { DISALLOWED_SCHEMA_NAME } from "./facade/config";
+import { fixKotlinDiscriminatedUnions } from "./kotlin-discriminated-unions";
 import {
 	findNonOptionalNullables,
 	findRequiredNullables,
@@ -364,6 +365,9 @@ try {
 				throw new Error(`Generator exited with code ${result.status ?? "unknown"}`);
 			}
 			const outputDir = path.join(PUBLIC_ROOT, outputDirRel);
+			if (langConfig.generatorName === "kotlin") {
+				fixKotlinDiscriminatedUnions(spec, generatedModelsDir(langConfig.generatorName, outputDir));
+			}
 			if (langConfig.generatorName === "swift6") {
 				pruneUnpublishedSwiftFiles(outputDir);
 				writeRootSwiftPackage(outputDir);
