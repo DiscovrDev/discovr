@@ -43,15 +43,15 @@ public struct MediaResponseMovie: Sendable, Codable, ParameterConvertible, Hasha
     /** Release status, such as `Released`, `In Production`, or `Post Production`. */
     public var status: String?
     /** Production budget in US dollars. `0` when unknown. */
-    public var budget: Int?
+    public var budget: Int64?
     /** Worldwide box office in US dollars. `0` when unknown. */
-    public var revenue: Int?
+    public var revenue: Int64?
     /** Official site for the movie, where one exists. */
     public var homepage: String?
     /** IMDb identifier, for linking out to IMDb. */
     public var imdbId: String?
 
-    public init(id: String? = nil, tmdbId: Int? = nil, title: String? = nil, originalTitle: String? = nil, originalLanguage: String? = nil, overview: String? = nil, posterPath: [String: String]? = nil, backdropPath: [String: String]? = nil, releaseDate: Date? = nil, runtime: Int? = nil, voteAverage: Double? = nil, voteCount: Int? = nil, popularity: Double? = nil, genres: [Genre]? = nil, tagline: String? = nil, status: String? = nil, budget: Int? = nil, revenue: Int? = nil, homepage: String? = nil, imdbId: String? = nil) {
+    public init(id: String? = nil, tmdbId: Int? = nil, title: String? = nil, originalTitle: String? = nil, originalLanguage: String? = nil, overview: String? = nil, posterPath: [String: String]? = nil, backdropPath: [String: String]? = nil, releaseDate: Date? = nil, runtime: Int? = nil, voteAverage: Double? = nil, voteCount: Int? = nil, popularity: Double? = nil, genres: [Genre]? = nil, tagline: String? = nil, status: String? = nil, budget: Int64? = nil, revenue: Int64? = nil, homepage: String? = nil, imdbId: String? = nil) {
         self.id = id
         self.tmdbId = tmdbId
         self.title = title

@@ -98,10 +98,10 @@ data class MediaResponseMovie (
     @SerialName(value = "status") val status: kotlin.String? = null,
 
     /* Production budget in US dollars. `0` when unknown. */
-    @SerialName(value = "budget") val budget: kotlin.Int? = null,
+    @SerialName(value = "budget") val budget: kotlin.Long? = null,
 
     /* Worldwide box office in US dollars. `0` when unknown. */
-    @SerialName(value = "revenue") val revenue: kotlin.Int? = null,
+    @SerialName(value = "revenue") val revenue: kotlin.Long? = null,
 
     /* Official site for the movie, where one exists. */
     @SerialName(value = "homepage") val homepage: kotlin.String? = null,

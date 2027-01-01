@@ -20,8 +20,8 @@
 | **genres** | [**kotlin.collections.List&lt;Genre&gt;**](Genre.md) | Genres this movie belongs to. |  [optional] |
 | **tagline** | **kotlin.String** | Short marketing line, where one exists. |  [optional] |
 | **status** | **kotlin.String** | Release status, such as &#x60;Released&#x60;, &#x60;In Production&#x60;, or &#x60;Post Production&#x60;. |  [optional] |
-| **budget** | **kotlin.Int** | Production budget in US dollars. &#x60;0&#x60; when unknown. |  [optional] |
-| **revenue** | **kotlin.Int** | Worldwide box office in US dollars. &#x60;0&#x60; when unknown. |  [optional] |
+| **budget** | **kotlin.Long** | Production budget in US dollars. &#x60;0&#x60; when unknown. |  [optional] |
+| **revenue** | **kotlin.Long** | Worldwide box office in US dollars. &#x60;0&#x60; when unknown. |  [optional] |
 | **homepage** | **kotlin.String** | Official site for the movie, where one exists. |  [optional] |
 | **imdbId** | **kotlin.String** | IMDb identifier, for linking out to IMDb. |  [optional] |
 

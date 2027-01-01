@@ -19,8 +19,8 @@ Name | Type | Description | Notes
 **genres** | [Genre] | Genres this movie belongs to. | [optional] 
 **tagline** | **String** | Short marketing line, where one exists. | [optional] 
 **status** | **String** | Release status, such as &#x60;Released&#x60;, &#x60;In Production&#x60;, or &#x60;Post Production&#x60;. | [optional] 
-**budget** | **Int** | Production budget in US dollars. &#x60;0&#x60; when unknown. | [optional] 
-**revenue** | **Int** | Worldwide box office in US dollars. &#x60;0&#x60; when unknown. | [optional] 
+**budget** | **Int64** | Production budget in US dollars. &#x60;0&#x60; when unknown. | [optional] 
+**revenue** | **Int64** | Worldwide box office in US dollars. &#x60;0&#x60; when unknown. | [optional] 
 **homepage** | **String** | Official site for the movie, where one exists. | [optional] 
 **imdbId** | **String** | IMDb identifier, for linking out to IMDb. | [optional] 
 

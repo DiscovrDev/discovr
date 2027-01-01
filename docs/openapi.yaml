@@ -30,7 +30,7 @@ info:
     prefetching or calling it on hover/focus registers every loaded tile
     similarly to the viewer liking the title and will skew their
     recommendations. Pass the item's `ref` when you have one.
-  version: 1.0.0-alpha.6
+  version: 1.0.0-alpha.7
   license:
     name: Discovr Developer Terms
     url: https://discovr.media/terms
@@ -5589,9 +5589,11 @@ components:
           description: Release status, such as `Released`, `In Production`, or `Post Production`.
         budget:
           type: integer
+          format: int64
           description: Production budget in US dollars. `0` when unknown.
         revenue:
           type: integer
+          format: int64
           description: Worldwide box office in US dollars. `0` when unknown.
         homepage:
           type:
